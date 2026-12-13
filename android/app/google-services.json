@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "756895009444",
+    "project_id": "unifood-a947c",
+    "storage_bucket": "unifood-a947c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:756895009444:android:4a520bba7242766ba33431",
+        "android_client_info": {
+          "package_name": "com.example.unifood"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA2vZaoO9d40-18O6xICpJfiCqQZl2MsqQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
