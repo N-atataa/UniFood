@@ -1,0 +1,50 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Check whether the authenticated user is a vendor.
+    function isVendor() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid))
+          .data.role == 'vendor';
+    }
+
+    // User profiles.
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+    }
+
+    // Food outlets.
+    match /outlets/{outletId} {
+      allow read: if isSignedIn();
+
+      allow update: if isOwner(outletId)
+        && isVendor()
+        && resource.data.vendor_ID == request.auth.uid
+        && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['is_open', 'updated_at'])
+        && request.resource.data.is_open is bool
+        && request.resource.data.updated_at == request.time;
+    }
+
+    // Menu items.
+    match /menu_items/{menuItemId} {
+      allow read: if isSignedIn();
+    }
+
+    // Deny all other operations by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
