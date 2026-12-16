@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../models/order_model.dart';
 import '../../models/outlet_model.dart';
 import 'cart_screen.dart';
+import 'order_tracking_screen.dart';
 import 'outlet_menu_screen.dart';
 
 class HomeDiscoveryScreen extends StatefulWidget {
@@ -14,6 +16,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
   String _selectedCategory = 'All';
   String _searchQuery = '';
   final Map<String, int> _cartQuantities = {};
+  final List<CustomerOrderModel> _orders = [];
 
   static const List<String> _categories = [
     'All',
@@ -24,7 +27,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
   ];
 
   int get _totalCartItems {
-    return _cartQuantities.values.fold(0, (sum, qty) => sum + qty);
+    return _cartQuantities.values.fold<int>(0, (sum, qty) => sum + qty);
   }
 
   void _addItemToCart(MenuItemModel item) {
@@ -50,15 +53,32 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
     });
   }
 
+  void _addOrder(CustomerOrderModel order) {
+    setState(() {
+      _orders.insert(0, order);
+    });
+  }
+
+  void _openOrderTracking() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderTrackingScreen(orders: _orders),
+      ),
+    );
+  }
+
   List<OutletModel> get _filteredOutlets {
     return sampleOutlets.where((outlet) {
       final matchesCategory =
           _selectedCategory == 'All' || outlet.category == _selectedCategory;
-      final matchesSearch = outlet.name
-              .toLowerCase()
-              .contains(_searchQuery.toLowerCase()) ||
-          outlet.location.toLowerCase().contains(_searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
+      final q = _searchQuery.toLowerCase();
+      final matchesOutlet = outlet.name.toLowerCase().contains(q) ||
+          outlet.location.toLowerCase().contains(q);
+      final matchesFood = outlet.menuItems.any(
+        (item) => item.name.toLowerCase().contains(q),
+      );
+      return matchesCategory && (matchesOutlet || matchesFood);
     }).toList();
   }
 
@@ -83,6 +103,15 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Order Tracking',
+            icon: Badge(
+              label: Text('${_orders.length}'),
+              isLabelVisible: _orders.isNotEmpty,
+              child: const Icon(Icons.receipt_long_outlined),
+            ),
+            onPressed: _openOrderTracking,
+          ),
+          IconButton(
             icon: Badge(
               label: Text('$_totalCartItems'),
               isLabelVisible: _totalCartItems > 0,
@@ -90,17 +119,21 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
             ),
             tooltip: 'View Cart',
             onPressed: () async {
-              await Navigator.push(
+              final ordered = await Navigator.push<bool>(
                 context,
                 MaterialPageRoute(
                   builder: (_) => CartScreen(
                     cartQuantities: _cartQuantities,
                     onUpdateQuantity: _updateQuantity,
                     onClearCart: _clearCart,
+                    onOrderPlaced: _addOrder,
                   ),
                 ),
               );
               setState(() {});
+              if (ordered == true && mounted) {
+                _openOrderTracking();
+              }
             },
           ),
         ],
@@ -185,7 +218,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                             ),
                           ),
                           onTap: () async {
-                            await Navigator.push(
+                            final ordered = await Navigator.push<bool>(
                               context,
                               MaterialPageRoute(
                                 builder: (_) => OutletMenuScreen(
@@ -194,10 +227,14 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                                   onAddItem: _addItemToCart,
                                   onUpdateQuantity: _updateQuantity,
                                   onClearCart: _clearCart,
+                                  onOrderPlaced: _addOrder,
                                 ),
                               ),
                             );
                             setState(() {});
+                            if (ordered == true && mounted) {
+                              _openOrderTracking();
+                            }
                           },
                         ),
                       );

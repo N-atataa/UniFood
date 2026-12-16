@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../models/order_model.dart';
 import '../../models/outlet_model.dart';
 import 'cart_screen.dart';
 
@@ -8,6 +9,7 @@ class OutletMenuScreen extends StatefulWidget {
   final void Function(MenuItemModel item) onAddItem;
   final void Function(String itemId, int delta) onUpdateQuantity;
   final VoidCallback onClearCart;
+  final void Function(CustomerOrderModel newOrder) onOrderPlaced;
 
   const OutletMenuScreen({
     super.key,
@@ -16,6 +18,7 @@ class OutletMenuScreen extends StatefulWidget {
     required this.onAddItem,
     required this.onUpdateQuantity,
     required this.onClearCart,
+    required this.onOrderPlaced,
   });
 
   @override
@@ -24,7 +27,7 @@ class OutletMenuScreen extends StatefulWidget {
 
 class _OutletMenuScreenState extends State<OutletMenuScreen> {
   int get _totalItemsInCart {
-    return widget.cartQuantities.values.fold(0, (sum, qty) => sum + qty);
+    return widget.cartQuantities.values.fold<int>(0, (sum, qty) => sum + qty);
   }
 
   @override
@@ -53,17 +56,23 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
               child: const Icon(Icons.shopping_bag_outlined),
             ),
             onPressed: () async {
-              await Navigator.push(
+              final ordered = await Navigator.push<bool>(
                 context,
                 MaterialPageRoute(
                   builder: (_) => CartScreen(
                     cartQuantities: widget.cartQuantities,
                     onUpdateQuantity: widget.onUpdateQuantity,
                     onClearCart: widget.onClearCart,
+                    onOrderPlaced: widget.onOrderPlaced,
                   ),
                 ),
               );
-              setState(() {});
+              if (!context.mounted) return;
+              if (ordered == true) {
+                Navigator.of(context).pop(true);
+              } else {
+                setState(() {});
+              }
             },
           ),
         ],
