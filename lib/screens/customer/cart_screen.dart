@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/outlet_model.dart';
+import 'checkout_payment_screen.dart';
 
 class CartScreen extends StatefulWidget {
   final Map<String, int> cartQuantities;
@@ -63,102 +64,145 @@ class _CartScreenState extends State<CartScreen> {
         ],
       ),
       body: entries.isEmpty
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.shopping_bag_outlined, size: 56),
-                  SizedBox(height: 12),
-                  Text(
+                  const Icon(Icons.shopping_bag_outlined, size: 56),
+                  const SizedBox(height: 12),
+                  const Text(
                     'Your cart is empty',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
-                  SizedBox(height: 4),
-                  Text('Add items from a campus outlet to get started.'),
+                  const SizedBox(height: 4),
+                  const Text('Add items from a campus outlet to get started.'),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: const Text('Browse Outlets'),
+                  ),
                 ],
               ),
             )
           : Column(
               children: [
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: entries.length,
-                    itemBuilder: (context, index) {
-                      final item = entries[index].key;
-                      final qty = entries[index].value;
-                      final lineTotal = item.price * qty;
-
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '1. Cart',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
+                      Text(
+                        '2. Checkout & Payment',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      Text('3. Confirmation', style: TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      ...entries.map((entry) {
+                        final item = entry.key;
+                        final qty = entry.value;
+                        final lineTotal = item.price * qty;
+
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'RM ${item.price.toStringAsFixed(2)} each',
+                                        style: TextStyle(
+                                          color: Colors.grey.shade700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'RM ${lineTotal.toStringAsFixed(2)}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                      ),
+                                      onPressed: () {
+                                        widget.onUpdateQuantity(item.id, -1);
+                                        setState(() {});
+                                      },
+                                    ),
                                     Text(
-                                      item.name,
+                                      '$qty',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'RM ${item.price.toStringAsFixed(2)} each',
-                                      style: TextStyle(
-                                        color: Colors.grey.shade700,
-                                        fontSize: 13,
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.add_circle_outline,
                                       ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'RM ${lineTotal.toStringAsFixed(2)}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                      ),
+                                      onPressed: () {
+                                        widget.onUpdateQuantity(item.id, 1);
+                                        setState(() {});
+                                      },
                                     ),
                                   ],
                                 ),
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline),
-                                    onPressed: () {
-                                      widget.onUpdateQuantity(item.id, -1);
-                                      setState(() {});
-                                    },
-                                  ),
-                                  Text(
-                                    '$qty',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.add_circle_outline),
-                                    onPressed: () {
-                                      widget.onUpdateQuantity(item.id, 1);
-                                      setState(() {});
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      }),
+                      const SizedBox(height: 4),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add More Items'),
+                      ),
+                    ],
                   ),
                 ),
                 Container(
@@ -200,24 +244,30 @@ class _CartScreenState extends State<CartScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            onPressed: () {
-                              final totalPaid = _subtotal;
-                              widget.onClearCart();
-                              setState(() {});
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Order placed for RM ${totalPaid.toStringAsFixed(2)}!',
-                                    ),
+                            onPressed: () async {
+                              final completed = await Navigator.push<bool>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => CheckoutPaymentScreen(
+                                    cartEntries: entries,
+                                    subtotal: _subtotal,
+                                    onOrderConfirmed: widget.onClearCart,
                                   ),
+                                ),
+                              );
+                              if (!context.mounted) return;
+                              if (completed == true) {
+                                Navigator.of(context).popUntil(
+                                  (route) => route.isFirst,
                                 );
+                              } else {
+                                setState(() {});
+                              }
                             },
                             child: const Padding(
                               padding: EdgeInsets.symmetric(vertical: 12),
                               child: Text(
-                                'Place Order',
+                                'Proceed to Checkout',
                                 style: TextStyle(fontSize: 16),
                               ),
                             ),
