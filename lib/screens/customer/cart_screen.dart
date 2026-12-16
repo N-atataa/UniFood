@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../models/order_model.dart';
 import '../../models/outlet_model.dart';
 import 'checkout_payment_screen.dart';
 
@@ -6,12 +7,14 @@ class CartScreen extends StatefulWidget {
   final Map<String, int> cartQuantities;
   final void Function(String itemId, int delta) onUpdateQuantity;
   final VoidCallback onClearCart;
+  final void Function(CustomerOrderModel newOrder) onOrderPlaced;
 
   const CartScreen({
     super.key,
     required this.cartQuantities,
     required this.onUpdateQuantity,
     required this.onClearCart,
+    required this.onOrderPlaced,
   });
 
   @override
@@ -251,15 +254,16 @@ class _CartScreenState extends State<CartScreen> {
                                   builder: (_) => CheckoutPaymentScreen(
                                     cartEntries: entries,
                                     subtotal: _subtotal,
-                                    onOrderConfirmed: widget.onClearCart,
+                                    onOrderConfirmed: (order) {
+                                      widget.onOrderPlaced(order);
+                                      widget.onClearCart();
+                                    },
                                   ),
                                 ),
                               );
                               if (!context.mounted) return;
                               if (completed == true) {
-                                Navigator.of(context).popUntil(
-                                  (route) => route.isFirst,
-                                );
+                                Navigator.of(context).pop(true);
                               } else {
                                 setState(() {});
                               }

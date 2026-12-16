@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../models/order_model.dart';
 import '../../models/outlet_model.dart';
 
 class CheckoutPaymentScreen extends StatefulWidget {
   final List<MapEntry<MenuItemModel, int>> cartEntries;
   final double subtotal;
-  final VoidCallback onOrderConfirmed;
+  final void Function(CustomerOrderModel newOrder) onOrderConfirmed;
 
   const CheckoutPaymentScreen({
     super.key,
@@ -36,6 +37,17 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     super.dispose();
   }
 
+  String _resolveOutletName() {
+    if (widget.cartEntries.isEmpty) return 'UNIMAS Cafeteria';
+    final firstItemId = widget.cartEntries.first.key.id;
+    for (final outlet in sampleOutlets) {
+      if (outlet.menuItems.any((m) => m.id == firstItemId)) {
+        return outlet.name;
+      }
+    }
+    return 'UNIMAS Cafeteria';
+  }
+
   Future<void> _confirmAndPay() async {
     setState(() => _isSubmitting = true);
     await Future.delayed(const Duration(milliseconds: 500));
@@ -47,7 +59,29 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     final pickupSlot = _selectedPickupTime;
     final notes = _notesController.text.trim();
 
-    widget.onOrderConfirmed();
+    final createdOrder = CustomerOrderModel(
+      orderId: orderNumber,
+      outletName: _resolveOutletName(),
+      items: widget.cartEntries
+          .map(
+            (e) => OrderItemSummary(
+              name: e.key.name,
+              quantity: e.value,
+              price: e.key.price,
+            ),
+          )
+          .toList(),
+      totalAmount: paidAmount,
+      paymentMethod: paymentMethod,
+      paymentStatus:
+          paymentMethod == 'DuitNow QR' ? 'Paid (QR)' : 'Pay at Counter',
+      pickupSlot: pickupSlot,
+      notes: notes,
+      createdAt: DateTime.now(),
+      currentStageIndex: 1,
+    );
+
+    widget.onOrderConfirmed(createdOrder);
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -75,7 +109,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
             children: [
               Text('Order ID: $orderNumber'),
               const SizedBox(height: 6),
-              Text('Total Paid: RM ${paidAmount.toStringAsFixed(2)}'),
+              Text('Total: RM ${paidAmount.toStringAsFixed(2)}'),
               Text('Payment: $paymentMethod'),
               Text('Pickup Slot: $pickupSlot'),
               if (notes.isNotEmpty) Text('Notes: $notes'),
@@ -94,7 +128,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 Navigator.of(dialogContext).pop();
                 Navigator.of(context).pop(true);
               },
-              child: const Text('Back to Home'),
+              child: const Text('Track Order'),
             ),
           ],
         );
