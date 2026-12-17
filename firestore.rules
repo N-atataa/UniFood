@@ -101,25 +101,93 @@ service cloud.firestore {
         request.resource.data.updated_at == request.time;
     }
 
+    // Validate a newly registered user profile.
+    function isValidRegistration(userId) {
+      let data = request.resource.data;
+
+      return isOwner(userId)
+
+        // Require exactly the expected profile fields.
+        && data.keys().hasAll([
+          'role',
+          'name',
+          'email',
+          'phone_no',
+          'approval_status',
+          'account_status',
+          'approved_by',
+          'approved_at',
+          'created_at',
+          'updated_at'
+        ])
+
+        && data.keys().hasOnly([
+          'role',
+          'name',
+          'email',
+          'phone_no',
+          'approval_status',
+          'account_status',
+          'approved_by',
+          'approved_at',
+          'created_at',
+          'updated_at'
+        ])
+
+        // Validate profile information.
+        && data.name is string
+        && data.name.size() > 0
+        && data.email is string
+        && data.email == request.auth.token.email
+        && data.phone_no is string
+        && data.phone_no.size() > 0
+
+        // Enforce role-specific approval status.
+        && (
+          (
+            data.role == 'customer'
+            && data.approval_status == 'approved'
+          )
+          ||
+          (
+            data.role == 'vendor'
+            && data.approval_status == 'pending'
+          )
+        )
+
+        // Enforce initial account status.
+        && data.account_status == 'active'
+
+        // Prevent fabricated approval metadata.
+        && data.approved_by == null
+        && data.approved_at == null
+
+        // Enforce server-generated timestamps.
+        && data.created_at == request.time
+        && data.updated_at == request.time;
+    }
+
     // ==========================================
     // USERS COLLECTION
     // ==========================================
 
     match /users/{userId} {
 
-      // Users can retrieve their own profile.
-      // Administrators can retrieve any profile.
+      // Customers and vendors may create their own profile.
+      allow create: if isValidRegistration(userId);
+
+      // Users may retrieve their own profile.
+      // Administrators may retrieve other profiles.
       allow get: if isOwner(userId) || isAdmin();
 
-      // Only administrators can list users.
+      // Only administrators may list users.
       allow list: if isAdmin();
 
-      // Administrators can approve vendors
-      // or change customer/vendor account status.
-      allow update: if isAdmin() &&
-        (
-          isValidVendorApproval() ||
-          isValidAccountStatusUpdate()
+      // Restrict administrative updates.
+      allow update: if isAdmin()
+        && (
+          isValidVendorApproval()
+          || isValidAccountStatusUpdate()
         );
     }
 
