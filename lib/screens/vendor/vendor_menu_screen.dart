@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+
+import 'vendor_menu_item_form_screen.dart';
+import 'vendor_models.dart';
+import 'vendor_store.dart';
+import 'vendor_theme.dart';
+import 'vendor_widgets.dart';
+
+/// Shows existing menu items and lets the vendor mark them available/unavailable.
+///
+/// Layout follows the Task 2 Figma vendor menu page: a "Menu Availability"
+/// heading, one card per item with its own switch, and unavailable items
+/// greyed out with a clear "Unavailable" tag.
+class VendorMenuScreen extends StatelessWidget {
+  const VendorMenuScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = VendorStore.instance;
+    final textTheme = Theme.of(context).textTheme;
+
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final items = store.menu;
+
+        if (items.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'No menu items yet. Tap "Add item" to create your first one.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          itemCount: items.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Menu Availability', style: textTheme.headlineSmall),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Switch an item off when it sells out. '
+                      'Tap an item to edit it.',
+                      style: textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final item = items[index - 1];
+            return Card(
+              // Unavailable items are greyed out, as in the Figma design.
+              color: item.available ? null : const Color(0xFFEDEDED),
+              margin: const EdgeInsets.only(bottom: 12),
+              child: ListTile(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => VendorMenuItemFormScreen(item: item),
+                  ),
+                ),
+                leading: CircleAvatar(
+                  backgroundColor: UfColors.surface,
+                  foregroundColor: UfColors.navy,
+                  child: Icon(categoryIcon(item.category)),
+                ),
+                title: Text(item.name, style: textTheme.titleMedium),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${item.category} • ${rm(item.price)}'),
+                    const SizedBox(height: 6),
+                    UfStatusPill(
+                      label: item.available ? 'Available' : 'Unavailable',
+                      tone: item.available
+                          ? UfTone.positive
+                          : UfTone.negative,
+                    ),
+                  ],
+                ),
+                trailing: Semantics(
+                  label: '${item.name} available',
+                  child: Switch(
+                    value: item.available,
+                    onChanged: (value) => store.setAvailable(item.id, value),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
