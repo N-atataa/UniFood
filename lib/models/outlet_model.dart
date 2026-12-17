@@ -9,6 +9,7 @@ class OutletModel {
   final String description;
   final GeoPoint location;
   final bool isOpen;
+  final bool isVisible;
   final String openingTime;
   final String closingTime;
   final List<String> operatingDays;
@@ -25,6 +26,7 @@ class OutletModel {
     required this.description,
     required this.location,
     required this.isOpen,
+    required this.isVisible,
     required this.openingTime,
     required this.closingTime,
     required this.operatingDays,
@@ -47,6 +49,7 @@ class OutletModel {
       description: map['description'] as String,
       location: map['location'] as GeoPoint,
       isOpen: map['is_open'] as bool,
+      isVisible: map['is_visible'] as bool,
       openingTime: map['opening_time'] as String,
       closingTime: map['closing_time'] as String,
       operatingDays: List<String>.from(map['operating_days'] as List),
@@ -66,6 +69,7 @@ class OutletModel {
       'description': description,
       'location': location,
       'is_open': isOpen,
+      'is_visible': isVisible,
       'opening_time': openingTime,
       'closing_time': closingTime,
       'operating_days': operatingDays,
@@ -79,4 +83,10 @@ class OutletModel {
   // Helper getters for accessing geographical coordinates.
   double get latitude => location.latitude;
   double get longitude => location.longitude;
+
+  // Helper getters for outlet visibility.
+  bool get isHidden => !isVisible;
+
+  // Check whether the outlet is open and publicly visible.
+  bool get isOpenAndVisible => isOpen && isVisible;
 }
