@@ -1,98 +1,82 @@
-class MenuItemModel {
-  final String id;
-  final String outletId;
-  final String name;
-  final String description;
-  final double price;
-  final String category;
-  final bool isAvailable;
 
-  const MenuItemModel({
-    required this.id,
-    required this.outletId,
-    required this.name,
-    required this.description,
-    required this.price,
-    required this.category,
-    this.isAvailable = true,
-  });
-}
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class OutletModel {
-  final String id;
+  final String outletId;
+  final String vendorId;
   final String name;
-  final String location;
-  final String category;
-  final double rating;
-  final int prepMinutes;
+  final String address;
+  final String description;
+  final GeoPoint location;
   final bool isOpen;
-  final List<MenuItemModel> menuItems;
+  final String openingTime;
+  final String closingTime;
+  final List<String> operatingDays;
+  final String imagePath;
+  final String paymentQrPath;
+  final Timestamp? createdAt;
+  final Timestamp? updatedAt;
 
   const OutletModel({
-    required this.id,
+    required this.outletId,
+    required this.vendorId,
     required this.name,
+    required this.address,
+    required this.description,
     required this.location,
-    required this.category,
-    required this.rating,
-    required this.prepMinutes,
     required this.isOpen,
-    required this.menuItems,
+    required this.openingTime,
+    required this.closingTime,
+    required this.operatingDays,
+    required this.imagePath,
+    required this.paymentQrPath,
+    this.createdAt,
+    this.updatedAt,
   });
-}
 
-final List<OutletModel> sampleOutlets = [
-  OutletModel(
-    id: 'outlet-1',
-    name: 'Pohonmas Cafeteria',
-    location: 'Kolej Cempaka Area',
-    category: 'Rice & Meals',
-    rating: 4.7,
-    prepMinutes: 12,
-    isOpen: true,
-    menuItems: [
-      MenuItemModel(
-        id: 'm-101',
-        outletId: 'outlet-1',
-        name: 'Ayam Penyet Set',
-        description: 'Crispy fried chicken, fragrant rice, sambal, and soup.',
-        price: 8.50,
-        category: 'Rice & Meals',
-      ),
-      MenuItemModel(
-        id: 'm-102',
-        outletId: 'outlet-1',
-        name: 'Nasi Goreng Kampung',
-        description: 'Wok-fried rice with anchovies, egg, and kangkung.',
-        price: 7.00,
-        category: 'Rice & Meals',
-      ),
-    ],
-  ),
-  OutletModel(
-    id: 'outlet-2',
-    name: 'Noodle & Soup Corner',
-    location: 'FCSHD Student Hub',
-    category: 'Noodles & Soup',
-    rating: 4.8,
-    prepMinutes: 10,
-    isOpen: true,
-    menuItems: [
-      MenuItemModel(
-        id: 'm-201',
-        outletId: 'outlet-2',
-        name: 'Spicy Broth Noodle Bowl',
-        description: 'Warm noodles in savoury broth with fishball and greens.',
-        price: 7.50,
-        category: 'Noodles & Soup',
-      ),
-      MenuItemModel(
-        id: 'm-202',
-        outletId: 'outlet-2',
-        name: 'Iced Teh Tarik',
-        description: 'Classic pulled milk tea served over ice.',
-        price: 3.00,
-        category: 'Drinks',
-      ),
-    ],
-  ),
-];
+  // Convert Firestore data into an OutletModel object.
+  factory OutletModel.fromMap(
+    String outletId,
+    Map<String, dynamic> map,
+  ) {
+    return OutletModel(
+      outletId: outletId,
+      vendorId: map['vendor_ID'] as String,
+      name: map['name'] as String,
+      address: map['address'] as String,
+      description: map['description'] as String,
+      location: map['location'] as GeoPoint,
+      isOpen: map['is_open'] as bool,
+      openingTime: map['opening_time'] as String,
+      closingTime: map['closing_time'] as String,
+      operatingDays: List<String>.from(map['operating_days'] as List),
+      imagePath: map['image_path'] as String,
+      paymentQrPath: map['payment_qr_path'] as String,
+      createdAt: map['created_at'] as Timestamp?,
+      updatedAt: map['updated_at'] as Timestamp?,
+    );
+  }
+
+  // Convert an OutletModel object into a Firestore-compatible Map.
+  Map<String, dynamic> toMap() {
+    return {
+      'vendor_ID': vendorId,
+      'name': name,
+      'address': address,
+      'description': description,
+      'location': location,
+      'is_open': isOpen,
+      'opening_time': openingTime,
+      'closing_time': closingTime,
+      'operating_days': operatingDays,
+      'image_path': imagePath,
+      'payment_qr_path': paymentQrPath,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
+
+  // Helper getters for accessing geographical coordinates.
+  double get latitude => location.latitude;
+  double get longitude => location.longitude;
+}

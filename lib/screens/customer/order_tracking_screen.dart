@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../models/order_model.dart';
+import 'mock/order_model.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   final List<CustomerOrderModel> orders;

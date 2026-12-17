@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../models/order_model.dart';
-import '../../models/outlet_model.dart';
+import 'mock/order_model.dart';
+import 'mock/outlet_model.dart';
 
 class CheckoutPaymentScreen extends StatefulWidget {
   final List<MapEntry<MenuItemModel, int>> cartEntries;

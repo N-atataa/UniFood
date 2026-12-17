@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../models/order_model.dart';
-import '../../models/outlet_model.dart';
+import 'mock/order_model.dart';
+import 'mock/outlet_model.dart';
 import 'cart_screen.dart';
 
 class OutletMenuScreen extends StatefulWidget {
