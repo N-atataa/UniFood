@@ -45,3 +45,5 @@ Thumbs.db
 *.keystore
 
 # Keep pubspec.lock tracked for dependency consistency
+# Widget Preview related
+.widget_preview/
