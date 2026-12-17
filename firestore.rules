@@ -4,45 +4,197 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ==========================================
+    // AUTHENTICATION AND ROLE HELPERS
+    // ==========================================
+
     function isSignedIn() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    // Check whether the authenticated user is a vendor.
-    function isVendor() {
       return isSignedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid))
-          .data.role == 'vendor';
+        request.auth.uid == userId;
     }
 
-    // User profiles.
+    function currentUser() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function hasActiveRole(role) {
+      return isSignedIn() &&
+        currentUser().role == role &&
+        currentUser().approval_status == 'approved' &&
+        currentUser().account_status == 'active';
+    }
+
+    function isCustomer() {
+      return hasActiveRole('customer');
+    }
+
+    function isVendor() {
+      return hasActiveRole('vendor');
+    }
+
+    function isAdmin() {
+      return hasActiveRole('admin');
+    }
+
+    function hasOperationalAccess() {
+      return isCustomer() || isVendor() || isAdmin();
+    }
+
+    function outletData(outletId) {
+      return get(
+        /databases/$(database)/documents/outlets/$(outletId)
+      ).data;
+    }
+
+    // ==========================================
+    // ADMINISTRATOR ACCOUNT MANAGEMENT
+    // ==========================================
+
+    function isValidVendorApproval() {
+      return resource.data.role == 'vendor' &&
+        resource.data.approval_status == 'pending' &&
+
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'approval_status',
+            'approved_by',
+            'approved_at',
+            'updated_at'
+          ]) &&
+
+        (
+          (
+            request.resource.data.approval_status == 'approved' &&
+            request.resource.data.approved_by == request.auth.uid &&
+            request.resource.data.approved_at == request.time
+          ) ||
+          (
+            request.resource.data.approval_status == 'rejected' &&
+            request.resource.data.approved_by == null &&
+            request.resource.data.approved_at == null
+          )
+        ) &&
+
+        request.resource.data.updated_at == request.time;
+    }
+
+    function isValidAccountStatusUpdate() {
+      return resource.data.role in ['customer', 'vendor'] &&
+
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'account_status',
+            'updated_at'
+          ]) &&
+
+        request.resource.data.account_status in [
+          'active',
+          'suspended'
+        ] &&
+
+        request.resource.data.updated_at == request.time;
+    }
+
+    // ==========================================
+    // USERS COLLECTION
+    // ==========================================
+
     match /users/{userId} {
-      allow get: if isOwner(userId);
+
+      // Users can retrieve their own profile.
+      // Administrators can retrieve any profile.
+      allow get: if isOwner(userId) || isAdmin();
+
+      // Only administrators can list users.
+      allow list: if isAdmin();
+
+      // Administrators can approve vendors
+      // or change customer/vendor account status.
+      allow update: if isAdmin() &&
+        (
+          isValidVendorApproval() ||
+          isValidAccountStatusUpdate()
+        );
     }
 
-    // Food outlets.
+    // ==========================================
+    // OUTLETS COLLECTION
+    // ==========================================
+
     match /outlets/{outletId} {
-      allow read: if isSignedIn();
 
-      allow update: if isOwner(outletId)
-        && isVendor()
-        && resource.data.vendor_ID == request.auth.uid
-        && request.resource.data.diff(resource.data)
-            .affectedKeys().hasOnly(['is_open', 'updated_at'])
-        && request.resource.data.is_open is bool
-        && request.resource.data.updated_at == request.time;
+      // Operational users can read visible outlets.
+      // Vendors can read their own hidden outlet.
+      // Administrators can read all outlets.
+      allow read: if isAdmin() ||
+        (
+          hasOperationalAccess() &&
+          resource.data.is_visible == true
+        ) ||
+        (
+          isVendor() &&
+          resource.data.vendor_ID == request.auth.uid
+        );
+
+      // Vendors can update their own operating status.
+      allow update: if isVendor() &&
+        isOwner(outletId) &&
+        resource.data.vendor_ID == request.auth.uid &&
+
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'is_open',
+            'updated_at'
+          ]) &&
+
+        request.resource.data.is_open is bool &&
+        request.resource.data.updated_at == request.time;
+
+      // Administrators can hide or restore outlets.
+      allow update: if isAdmin() &&
+
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'is_visible',
+            'updated_at'
+          ]) &&
+
+        request.resource.data.is_visible is bool &&
+        request.resource.data.updated_at == request.time;
     }
 
-    // Menu items.
+    // ==========================================
+    // MENU ITEMS COLLECTION
+    // ==========================================
+
     match /menu_items/{menuItemId} {
-      allow read: if isSignedIn();
+
+      // Operational users can read menus belonging
+      // to visible outlets.
+      // Vendors can also read their own hidden menus.
+      // Administrators can read all menus.
+      allow read: if isAdmin() ||
+        (
+          hasOperationalAccess() &&
+          outletData(resource.data.outlet_ID).is_visible == true
+        ) ||
+        (
+          isVendor() &&
+          outletData(resource.data.outlet_ID).vendor_ID
+            == request.auth.uid
+        );
     }
 
-    // Deny all other operations by default.
+    // ==========================================
+    // DEFAULT DENY
+    // ==========================================
+
     match /{document=**} {
       allow read, write: if false;
     }
