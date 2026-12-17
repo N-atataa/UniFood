@@ -167,6 +167,186 @@ service cloud.firestore {
         && data.updated_at == request.time;
     }
 
+    function isValidOperatingTime(time) {
+      return time is string
+        && time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidOperatingDays(days) {
+      return days is list
+        && days.size() > 0
+        && days.size() <= 7
+        && days.toSet().size() == days.size()
+        && days.hasOnly([
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday'
+        ]);
+    }
+
+    function isValidOutletData(data) {
+      return data.keys().hasAll([
+          'vendor_ID',
+          'name',
+          'address',
+          'description',
+          'location',
+          'is_open',
+          'is_visible',
+          'opening_time',
+          'closing_time',
+          'operating_days',
+          'image_path',
+          'payment_qr_path',
+          'created_at',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'vendor_ID',
+          'name',
+          'address',
+          'description',
+          'location',
+          'is_open',
+          'is_visible',
+          'opening_time',
+          'closing_time',
+          'operating_days',
+          'image_path',
+          'payment_qr_path',
+          'created_at',
+          'updated_at'
+        ])
+        && data.vendor_ID is string
+        && data.name is string
+        && data.name.size() > 0
+        && data.address is string
+        && data.address.size() > 0
+        && data.description is string
+        && data.location is latlng
+        && data.is_open is bool
+        && data.is_visible is bool
+        && isValidOperatingTime(data.opening_time)
+        && isValidOperatingTime(data.closing_time)
+        && data.opening_time != data.closing_time
+        && isValidOperatingDays(data.operating_days)
+        && data.image_path is string
+        && data.payment_qr_path is string
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidOutletCreation(outletId) {
+      let data = request.resource.data;
+
+      return isVendor()
+        && isOwner(outletId)
+        && isValidOutletData(data)
+        && data.vendor_ID == request.auth.uid
+        && data.is_open == false
+        && data.is_visible == true
+        && data.created_at == request.time
+        && data.updated_at == request.time;
+    }
+
+    function isValidVendorOutletUpdate(outletId) {
+      return isVendor()
+        && isOwner(outletId)
+        && resource.data.vendor_ID == request.auth.uid
+        && isValidOutletData(request.resource.data)
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'name',
+            'address',
+            'description',
+            'location',
+            'opening_time',
+            'closing_time',
+            'operating_days',
+            'image_path',
+            'payment_qr_path',
+            'is_open',
+            'updated_at'
+          ])
+        && request.resource.data.updated_at == request.time;
+    }
+
+    function isValidMenuItemData(data) {
+      return data.keys().hasAll([
+          'outlet_ID',
+          'name',
+          'description',
+          'price_sen',
+          'category',
+          'is_available',
+          'image_path',
+          'created_at',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'outlet_ID',
+          'name',
+          'description',
+          'price_sen',
+          'category',
+          'is_available',
+          'image_path',
+          'created_at',
+          'updated_at'
+        ])
+        && data.outlet_ID is string
+        && data.outlet_ID.size() > 0
+        && data.name is string
+        && data.name.size() > 0
+        && data.description is string
+        && data.price_sen is int
+        && data.price_sen > 0
+        && data.category is string
+        && data.category.size() > 0
+        && data.is_available is bool
+        && data.image_path is string
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function ownsOutlet(outletId) {
+      return isVendor()
+        && outletId == request.auth.uid
+        && exists(
+          /databases/$(database)/documents/outlets/$(outletId)
+        )
+        && outletData(outletId).vendor_ID == request.auth.uid;
+    }
+
+    function isValidMenuItemCreation() {
+      let data = request.resource.data;
+
+      return isValidMenuItemData(data)
+        && ownsOutlet(data.outlet_ID)
+        && data.created_at == request.time
+        && data.updated_at == request.time;
+    }
+
+    function isValidMenuItemUpdate() {
+      return ownsOutlet(resource.data.outlet_ID)
+        && isValidMenuItemData(request.resource.data)
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'name',
+            'description',
+            'price_sen',
+            'category',
+            'is_available',
+            'image_path',
+            'updated_at'
+          ])
+        && request.resource.data.updated_at == request.time;
+    }
+
     // ==========================================
     // USERS COLLECTION
     // ==========================================
@@ -197,45 +377,42 @@ service cloud.firestore {
 
     match /outlets/{outletId} {
 
-      // Operational users can read visible outlets.
-      // Vendors can read their own hidden outlet.
-      // Administrators can read all outlets.
-      allow read: if isAdmin() ||
-        (
-          hasOperationalAccess() &&
-          resource.data.is_visible == true
-        ) ||
-        (
-          isVendor() &&
-          resource.data.vendor_ID == request.auth.uid
+      // Administrators can retrieve any outlet.
+      // Operational users can retrieve visible outlets.
+      // Vendors can retrieve their own outlet, even if
+      // it is hidden or has not been created yet.
+      allow get: if isAdmin()
+        || (isVendor() && isOwner(outletId))
+        || (
+          hasOperationalAccess()
+          && resource.data.is_visible == true
         );
 
-      // Vendors can update their own operating status.
-      allow update: if isVendor() &&
-        isOwner(outletId) &&
-        resource.data.vendor_ID == request.auth.uid &&
+      // Operational users must query visible outlets.
+      // Administrators can list all outlets.
+      allow list: if isAdmin()
+        || (
+          hasOperationalAccess()
+          && resource.data.is_visible == true
+        );
 
-        request.resource.data.diff(resource.data)
-          .affectedKeys().hasOnly([
-            'is_open',
-            'updated_at'
-          ]) &&
+      // Approved vendors can create their own outlet.
+      allow create: if isValidOutletCreation(outletId);
 
-        request.resource.data.is_open is bool &&
-        request.resource.data.updated_at == request.time;
+      // Vendors can update their own outlet information.
+      allow update: if isValidVendorOutletUpdate(outletId);
 
       // Administrators can hide or restore outlets.
-      allow update: if isAdmin() &&
-
-        request.resource.data.diff(resource.data)
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data)
           .affectedKeys().hasOnly([
             'is_visible',
             'updated_at'
-          ]) &&
-
-        request.resource.data.is_visible is bool &&
-        request.resource.data.updated_at == request.time;
+          ])
+        && request.resource.data.is_visible is bool
+        && request.resource.data.updated_at == request.time;
     }
+
 
     // ==========================================
     // MENU ITEMS COLLECTION
@@ -243,20 +420,26 @@ service cloud.firestore {
 
     match /menu_items/{menuItemId} {
 
-      // Operational users can read menus belonging
-      // to visible outlets.
-      // Vendors can also read their own hidden menus.
-      // Administrators can read all menus.
-      allow read: if isAdmin() ||
-        (
-          hasOperationalAccess() &&
-          outletData(resource.data.outlet_ID).is_visible == true
-        ) ||
-        (
-          isVendor() &&
-          outletData(resource.data.outlet_ID).vendor_ID
+      // Administrators can read all menu items.
+      // Operational users can read visible outlet menus.
+      // Vendors can read their own hidden outlet menus.
+      allow read: if isAdmin()
+        || (
+          hasOperationalAccess()
+          && outletData(resource.data.outlet_ID).is_visible == true
+        )
+        || (
+          isVendor()
+          && resource.data.outlet_ID == request.auth.uid
+          && outletData(resource.data.outlet_ID).vendor_ID
             == request.auth.uid
         );
+
+      // Vendors can create items for their own outlet.
+      allow create: if isValidMenuItemCreation();
+
+      // Vendors can edit their own outlet's menu items.
+      allow update: if isValidMenuItemUpdate();
     }
 
     // ==========================================
