@@ -24,26 +24,36 @@ service cloud.firestore {
     }
 
     function hasActiveRole(role) {
-      return isSignedIn() &&
-        currentUser().role == role &&
-        currentUser().approval_status == 'approved' &&
-        currentUser().account_status == 'active';
+      let user = currentUser();
+
+      return isSignedIn()
+        && user.role == role
+        && user.approval_status == 'approved'
+        && user.account_status == 'active';
     }
 
     function isCustomer() {
-      return hasActiveRole('customer');
+      return isSignedIn() && hasActiveRole('customer');
     }
 
     function isVendor() {
-      return hasActiveRole('vendor');
+      return isSignedIn() && hasActiveRole('vendor');
     }
 
     function isAdmin() {
-      return hasActiveRole('admin');
+      return isSignedIn() && hasActiveRole('admin');
+    }
+
+    function hasActiveOperationalProfile() {
+      let user = currentUser();
+
+      return user.role in ['customer', 'vendor', 'admin']
+        && user.approval_status == 'approved'
+        && user.account_status == 'active';
     }
 
     function hasOperationalAccess() {
-      return isCustomer() || isVendor() || isAdmin();
+      return isSignedIn() && hasActiveOperationalProfile();
     }
 
     function outletData(outletId) {
@@ -347,6 +357,369 @@ service cloud.firestore {
         && request.resource.data.updated_at == request.time;
     }
 
+    function isValidOrderItemAgainstMenu(item, outletId) {
+      let menu = get(
+        /databases/$(database)/documents/menu_items/$(item.menu_item_ID)
+      ).data;
+
+      return menu.outlet_ID == outletId
+        && menu.is_available == true
+        && item.name == menu.name
+        && item.unit_price_sen == menu.price_sen;
+    }
+
+    function isValidOrderItem(item, outletId) {
+      return item is map
+        && item.keys().toSet() == [
+          'menu_item_ID',
+          'name',
+          'unit_price_sen',
+          'quantity'
+        ].toSet()
+        && item.menu_item_ID is string
+        && item.menu_item_ID.size() > 0
+        && item.name is string
+        && item.unit_price_sen is int
+        && item.unit_price_sen > 0
+        && item.quantity is int
+        && item.quantity >= 1
+        && item.quantity <= 10
+        && isValidOrderItemAgainstMenu(item, outletId);
+    }
+
+    function orderItemSubtotal(item) {
+      return item.unit_price_sen * item.quantity;
+    }
+
+    function orderItemSubtotalAt(items, index) {
+      return items.size() > index
+        ? orderItemSubtotal(items[index])
+        : 0;
+    }
+
+    function isValidOrderItemsList(items, outletId) {
+      let count = items.size();
+
+      return count >= 1
+        && count <= 5
+        && isValidOrderItem(items[0], outletId)
+        && (
+          count <= 1
+          || isValidOrderItem(items[1], outletId)
+        )
+        && (
+          count <= 2
+          || isValidOrderItem(items[2], outletId)
+        )
+        && (
+          count <= 3
+          || isValidOrderItem(items[3], outletId)
+        )
+        && (
+          count <= 4
+          || isValidOrderItem(items[4], outletId)
+        );
+    }
+
+    function isValidOrderItems(items, outletId) {
+      return items is list
+        && isValidOrderItemsList(items, outletId);
+    }
+
+    function calculateOrderTotal(items) {
+      let count = items.size();
+
+      return (count > 0 ? orderItemSubtotal(items[0]) : 0)
+        + (count > 1 ? orderItemSubtotal(items[1]) : 0)
+        + (count > 2 ? orderItemSubtotal(items[2]) : 0)
+        + (count > 3 ? orderItemSubtotal(items[3]) : 0)
+        + (count > 4 ? orderItemSubtotal(items[4]) : 0);
+    }
+
+    function hasDistinctOrderItems(items) {
+      let count = items.size();
+
+      return count <= 1
+        || (
+          count == 2
+          && [
+            items[0].menu_item_ID,
+            items[1].menu_item_ID
+          ].toSet().size() == 2
+        )
+        || (
+          count == 3
+          && [
+            items[0].menu_item_ID,
+            items[1].menu_item_ID,
+            items[2].menu_item_ID
+          ].toSet().size() == 3
+        )
+        || (
+          count == 4
+          && [
+            items[0].menu_item_ID,
+            items[1].menu_item_ID,
+            items[2].menu_item_ID,
+            items[3].menu_item_ID
+          ].toSet().size() == 4
+        )
+        || (
+          count == 5
+          && [
+            items[0].menu_item_ID,
+            items[1].menu_item_ID,
+            items[2].menu_item_ID,
+            items[3].menu_item_ID,
+            items[4].menu_item_ID
+          ].toSet().size() == 5
+        );
+    }
+
+    function isEligibleOrderOutlet(outletId, vendorId) {
+      let outlet = outletData(outletId);
+
+      let vendor = get(
+        /databases/$(database)/documents/users/$(vendorId)
+      ).data;
+
+      return outlet.vendor_ID == vendorId
+        && outlet.is_visible == true
+        && outlet.is_open == true
+        && vendor.role == 'vendor'
+        && vendor.approval_status == 'approved'
+        && vendor.account_status == 'active';
+    }
+
+    function isValidPaymentData(payment) {
+      return payment is map
+        && payment.keys().toSet() == [
+          'method',
+          'status',
+          'transaction_reference',
+          'verified_by',
+          'verified_at'
+        ].toSet()
+        && payment.method in ['qr', 'cash']
+        && payment.status in [
+          'pending',
+          'awaiting_verification',
+          'verified',
+          'rejected'
+        ]
+        && (
+          payment.transaction_reference == null
+          || (
+            payment.transaction_reference is string
+            && payment.transaction_reference.size() > 0
+            && payment.transaction_reference.size() <= 200
+          )
+        )
+        && (
+          payment.verified_by == null
+          || payment.verified_by is string
+        )
+        && (
+          payment.verified_at == null
+          || payment.verified_at is timestamp
+        );
+    }
+
+    function isValidInitialPayment(payment) {
+      return payment is map
+        && payment.keys().toSet() == [
+          'method',
+          'status',
+          'transaction_reference',
+          'verified_by',
+          'verified_at'
+        ].toSet()
+        && payment.method in ['qr', 'cash']
+        && payment.status == 'pending'
+        && payment.transaction_reference == null
+        && payment.verified_by == null
+        && payment.verified_at == null;
+    }
+
+    function isValidOrderCreation(orderId) {
+      let data = request.resource.data;
+
+      return isCustomer()
+        && orderId.matches('^[A-Za-z0-9]{20}$')
+        && data.keys().toSet() == [
+          'customer_ID',
+          'vendor_ID',
+          'outlet_ID',
+          'items',
+          'total_amount_sen',
+          'status',
+          'payment',
+          'submitted_at',
+          'updated_at'
+        ].toSet()
+        && data.customer_ID == request.auth.uid
+        && data.vendor_ID is string
+        && data.vendor_ID.size() > 0
+        && data.outlet_ID is string
+        && data.outlet_ID.size() > 0
+        && data.total_amount_sen is int
+        && data.total_amount_sen > 0
+        && data.status == 'received'
+        && data.submitted_at == request.time
+        && data.updated_at == request.time
+        && isValidInitialPayment(data.payment)
+        && isEligibleOrderOutlet(
+          data.outlet_ID,
+          data.vendor_ID
+        )
+        && isValidOrderItems(
+          data.items,
+          data.outlet_ID
+        )
+        && hasDistinctOrderItems(data.items)
+        && data.total_amount_sen == calculateOrderTotal(data.items);
+    }
+
+    function isOrderCustomer() {
+      return isCustomer()
+        && resource.data.customer_ID == request.auth.uid;
+    }
+
+    function isOrderVendor() {
+      return isVendor()
+        && resource.data.vendor_ID == request.auth.uid;
+    }
+
+    function isValidCustomerPaymentUpdate() {
+      let oldPayment = resource.data.payment;
+      let newPayment = request.resource.data.payment;
+
+      return isOrderCustomer()
+        && resource.data.status == 'received'
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'payment',
+            'updated_at'
+          ])
+        && isValidPaymentData(newPayment)
+        && newPayment.diff(oldPayment)
+          .affectedKeys().hasOnly([
+            'status',
+            'transaction_reference'
+          ])
+        && oldPayment.method == 'qr'
+        && oldPayment.status in ['pending', 'rejected']
+        && newPayment.status == 'awaiting_verification'
+        && newPayment.verified_by == null
+        && newPayment.verified_at == null
+        && request.resource.data.updated_at == request.time;
+    }
+
+    function isValidVendorQrPaymentUpdate() {
+      let oldPayment = resource.data.payment;
+      let newPayment = request.resource.data.payment;
+
+      return isOrderVendor()
+        && resource.data.status == 'received'
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'payment',
+            'updated_at'
+          ])
+        && isValidPaymentData(newPayment)
+        && newPayment.diff(oldPayment)
+          .affectedKeys().hasOnly([
+            'status',
+            'verified_by',
+            'verified_at'
+          ])
+        && oldPayment.method == 'qr'
+        && oldPayment.status == 'awaiting_verification'
+        && (
+          (
+            newPayment.status == 'verified'
+            && newPayment.verified_by == request.auth.uid
+            && newPayment.verified_at == request.time
+          )
+          ||
+          (
+            newPayment.status == 'rejected'
+            && newPayment.verified_by == null
+            && newPayment.verified_at == null
+          )
+        )
+        && request.resource.data.updated_at == request.time;
+    }
+
+    function isValidVendorOrderStatusUpdate() {
+      let oldStatus = resource.data.status;
+      let newStatus = request.resource.data.status;
+      let payment = resource.data.payment;
+
+      return isOrderVendor()
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'status',
+            'updated_at'
+          ])
+        && (
+          (
+            oldStatus == 'received'
+            && newStatus == 'preparing'
+          )
+          ||
+          (
+            oldStatus == 'preparing'
+            && newStatus == 'ready_for_pickup'
+          )
+          ||
+          (
+            oldStatus == 'ready_for_pickup'
+            && newStatus == 'collected'
+          )
+        )
+        && (
+          payment.method == 'cash'
+          || (
+            payment.method == 'qr'
+            && payment.status == 'verified'
+          )
+        )
+        && (
+          newStatus != 'collected'
+          || payment.status == 'verified'
+        )
+        && request.resource.data.updated_at == request.time;
+    }
+
+    function isValidCashPaymentCollection() {
+      let oldPayment = resource.data.payment;
+      let newPayment = request.resource.data.payment;
+
+      return isOrderVendor()
+        && resource.data.status == 'ready_for_pickup'
+        && request.resource.data.status == 'collected'
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'status',
+            'payment',
+            'updated_at'
+          ])
+        && isValidPaymentData(newPayment)
+        && newPayment.diff(oldPayment)
+          .affectedKeys().hasOnly([
+            'status',
+            'verified_by',
+            'verified_at'
+          ])
+        && oldPayment.method == 'cash'
+        && oldPayment.status == 'pending'
+        && newPayment.status == 'verified'
+        && newPayment.verified_by == request.auth.uid
+        && newPayment.verified_at == request.time
+        && request.resource.data.updated_at == request.time;
+    }
+
     // ==========================================
     // USERS COLLECTION
     // ==========================================
@@ -440,6 +813,32 @@ service cloud.firestore {
 
       // Vendors can edit their own outlet's menu items.
       allow update: if isValidMenuItemUpdate();
+    }
+
+    match /orders/{orderId} {
+
+      // Customers may check a nonexistent order ID
+      // when attempting an idempotent submission.
+      allow get: if (
+          isCustomer()
+          && resource == null
+        )
+        || isOrderCustomer()
+        || isOrderVendor();
+
+      // Queries must be restricted to the user's own orders.
+      allow list: if isOrderCustomer()
+        || isOrderVendor();
+
+      allow create: if isValidOrderCreation(orderId);
+
+      allow update: if isValidCustomerPaymentUpdate();
+
+      allow update: if isValidVendorQrPaymentUpdate();
+
+      allow update: if isValidVendorOrderStatusUpdate();
+
+      allow update: if isValidCashPaymentCollection();
     }
 
     // ==========================================
