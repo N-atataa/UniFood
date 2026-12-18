@@ -194,6 +194,24 @@ class OrderService {
       throw StateError('This outlet is currently closed.');
     }
 
+    if (paymentMethod == 'qr') {
+      final expectedQrPath = 'outlets/$outletId/media/payment_qr';
+
+      if (outlet['payment_qr_path'] != expectedQrPath) {
+        throw StateError('QR payment is unavailable for this outlet.');
+      }
+
+      final qrSnapshot = await _firestore
+          .doc(expectedQrPath)
+          .get(const GetOptions(source: Source.server));
+
+      ensureSameCustomer();
+
+      if (!qrSnapshot.exists) {
+        throw StateError('QR payment is unavailable for this outlet.');
+      }
+    }
+
     final vendorId = outlet['vendor_ID'] as String;
 
     final items = <Map<String, dynamic>>[];

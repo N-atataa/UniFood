@@ -370,12 +370,7 @@ service cloud.firestore {
 
     function isValidOrderItem(item, outletId) {
       return item is map
-        && item.keys().toSet() == [
-          'menu_item_ID',
-          'name',
-          'unit_price_sen',
-          'quantity'
-        ].toSet()
+        && item.size() == 4
         && item.menu_item_ID is string
         && item.menu_item_ID.size() > 0
         && item.name is string
@@ -476,7 +471,11 @@ service cloud.firestore {
         );
     }
 
-    function isEligibleOrderOutlet(outletId, vendorId) {
+        function isEligibleOrderOutlet(
+      outletId,
+      vendorId,
+      paymentMethod
+    ) {
       let outlet = outletData(outletId);
 
       let vendor = get(
@@ -488,7 +487,17 @@ service cloud.firestore {
         && outlet.is_open == true
         && vendor.role == 'vendor'
         && vendor.approval_status == 'approved'
-        && vendor.account_status == 'active';
+        && vendor.account_status == 'active'
+        && (
+          paymentMethod == 'cash'
+          || (
+            outlet.payment_qr_path ==
+              ('outlets/' + outletId + '/media/payment_qr')
+            && exists(
+              /databases/$(database)/documents/outlets/$(outletId)/media/payment_qr
+            )
+          )
+        );
     }
 
     function isValidPaymentData(payment) {
@@ -527,13 +536,7 @@ service cloud.firestore {
 
     function isValidInitialPayment(payment) {
       return payment is map
-        && payment.keys().toSet() == [
-          'method',
-          'status',
-          'transaction_reference',
-          'verified_by',
-          'verified_at'
-        ].toSet()
+        && payment.size() == 5
         && payment.method in ['qr', 'cash']
         && payment.status == 'pending'
         && payment.transaction_reference == null
@@ -546,17 +549,7 @@ service cloud.firestore {
 
       return isCustomer()
         && orderId.matches('^[A-Za-z0-9]{20}$')
-        && data.keys().toSet() == [
-          'customer_ID',
-          'vendor_ID',
-          'outlet_ID',
-          'items',
-          'total_amount_sen',
-          'status',
-          'payment',
-          'submitted_at',
-          'updated_at'
-        ].toSet()
+        && data.size() == 9
         && data.customer_ID == request.auth.uid
         && data.vendor_ID is string
         && data.vendor_ID.size() > 0
@@ -570,7 +563,8 @@ service cloud.firestore {
         && isValidInitialPayment(data.payment)
         && isEligibleOrderOutlet(
           data.outlet_ID,
-          data.vendor_ID
+          data.vendor_ID,
+          data.payment.method
         )
         && isValidOrderItems(
           data.items,
@@ -839,6 +833,114 @@ service cloud.firestore {
       allow update: if isValidVendorOrderStatusUpdate();
 
       allow update: if isValidCashPaymentCollection();
+    }
+
+    // ==========================================
+    // MEDIA VALIDATION AND ACCESS
+    // ==========================================
+
+    function isValidMediaData() {
+      let data = request.resource.data;
+
+      return data.keys().toSet() == [
+          'image_bytes',
+          'content_type',
+          'updated_at'
+        ].toSet()
+        && data.image_bytes is bytes
+        && data.image_bytes.size() > 0
+        && data.image_bytes.size() <= 204800
+        && data.content_type in [
+          'image/png',
+          'image/jpeg'
+        ]
+        && data.updated_at == request.time;
+    }
+
+    function canReadMediaForOutlet(outletId) {
+      return (
+          hasOperationalAccess()
+          && outletData(outletId).is_visible == true
+        )
+        || ownsOutlet(outletId);
+    }
+
+    function menuItemOutletId(menuItemId) {
+      return get(
+        /databases/$(database)/documents/menu_items/$(menuItemId)
+      ).data.outlet_ID;
+    }
+
+    // Confirm the outlet references the uploaded media.
+    function isLinkedOutletMedia(outletId, mediaId) {
+      let outlet = getAfter(
+        /databases/$(database)/documents/outlets/$(outletId)
+      ).data;
+
+      let mediaPath =
+        'outlets/' + outletId + '/media/' + mediaId;
+
+      return (
+          mediaId == 'image'
+          && outlet.image_path == mediaPath
+        )
+        || (
+          mediaId == 'payment_qr'
+          && outlet.payment_qr_path == mediaPath
+        );
+    }
+
+    // Confirm the menu item references the uploaded image.
+    function isLinkedMenuMedia(menuItemId) {
+      let menu = getAfter(
+        /databases/$(database)/documents/menu_items/$(menuItemId)
+      ).data;
+
+      let mediaPath =
+        'menu_items/' + menuItemId + '/media/image';
+
+      return menu.image_path == mediaPath;
+    }
+
+    // ==========================================
+    // OUTLET IMAGE AND PAYMENT QR MEDIA
+    // ==========================================
+
+    match /outlets/{outletId}/media/{mediaId} {
+
+      allow get: if mediaId in ['image', 'payment_qr']
+        && (
+          isAdmin()
+          || canReadMediaForOutlet(outletId)
+        );
+
+      allow create, update: if
+        mediaId in ['image', 'payment_qr']
+        && ownsOutlet(outletId)
+        && isValidMediaData()
+        && isLinkedOutletMedia(outletId, mediaId);
+    }
+
+    // ==========================================
+    // MENU ITEM IMAGE MEDIA
+    // ==========================================
+
+    match /menu_items/{menuItemId}/media/{mediaId} {
+
+      allow get: if mediaId == 'image'
+        && (
+          isAdmin()
+          || canReadMediaForOutlet(
+            menuItemOutletId(menuItemId)
+          )
+        );
+
+      allow create, update: if mediaId == 'image'
+        && ownsOutlet(
+          menuItemOutletId(menuItemId)
+        )
+        && isValidMediaData()
+        && isLinkedMenuMedia(menuItemId);
     }
 
     // ==========================================
