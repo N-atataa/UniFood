@@ -1,1 +1,25 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"unifood-a947c","appId":"1:756895009444:android:4a520bba7242766ba33431","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"unifood-a947c","configurations":{"android":"1:756895009444:android:4a520bba7242766ba33431"}}}}}}
+
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "unifood-a947c",
+          "appId": "1:756895009444:android:4a520bba7242766ba33431",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "unifood-a947c",
+          "configurations": {
+            "android": "1:756895009444:android:4a520bba7242766ba33431"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
