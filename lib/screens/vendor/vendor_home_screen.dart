@@ -47,7 +47,8 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
             children: [
               _GuideRow(
                 icon: Icons.dashboard_outlined,
-                text: 'Dashboard: open or close your outlet and see new orders.',
+                text:
+                    'Dashboard: open or close your outlet and see incoming orders.',
               ),
               _GuideRow(
                 icon: Icons.restaurant_menu,
@@ -76,7 +77,29 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
     );
   }
 
-  void _logout() {
+  /// Asks before logging out (Error Prevention / User Control).
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text(
+          'You will need to log in again to manage your outlet and orders.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Stay logged in'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     // TODO(backend): sign the vendor out.
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
