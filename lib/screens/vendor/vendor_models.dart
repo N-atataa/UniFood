@@ -1,8 +1,8 @@
-/// Data models for the vendor side of UniFood.
-///
-/// Kept inside the vendor folder so no shared file is touched.
-/// TODO(backend): when the shared models exist in lib/models, map these
-/// classes to them (or replace them).
+// Data models for the vendor side of UniFood.
+//
+// Kept inside the vendor folder so no shared file is touched.
+// TODO(backend): when the shared models exist in lib/models, map these
+// classes to them (or replace them).
 
 String rm(double value) => 'RM ${value.toStringAsFixed(2)}';
 

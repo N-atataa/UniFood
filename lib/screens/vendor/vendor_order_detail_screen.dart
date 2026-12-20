@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'vendor_models.dart';
 import 'vendor_store.dart';
 import 'vendor_theme.dart';
-import 'vendor_tutorial_screen.dart';
 import 'vendor_widgets.dart';
 
 /// Order items, totals, payment verification and order status updates.
@@ -100,7 +99,6 @@ class VendorOrderDetailScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: Text('Order #${order.id}'),
-            actions: const [VendorHelpButton()],
           ),
           body: SafeArea(
             child: ListView(

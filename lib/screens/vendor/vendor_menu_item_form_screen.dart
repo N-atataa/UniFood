@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'vendor_models.dart';
 import 'vendor_store.dart';
 import 'vendor_theme.dart';
-import 'vendor_tutorial_screen.dart';
 
 /// Add a new menu item, or edit an existing one when [item] is given.
 ///
@@ -125,7 +124,6 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit menu item' : 'Add menu item'),
-        actions: const [VendorHelpButton()],
       ),
       body: SafeArea(
         child: Center(
