@@ -61,13 +61,12 @@ class UserService {
 
   // Monitor the currently authenticated user's profile.
   Stream<UserModel?> watchCurrentUser() {
-    final uid = _auth.currentUser?.uid;
-
-    if (uid == null) {
-      return Stream<UserModel?>.value(null);
-    }
-
-    return watchUserById(uid);
+    return _auth.authStateChanges().asyncExpand((user) {
+      if (user == null) {
+        return Stream<UserModel?>.value(null);
+      }
+      return watchUserById(user.uid);
+    });
   }
 
   // ==========================================

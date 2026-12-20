@@ -30,17 +30,17 @@ class UserModel {
 
   // Convert Firestore data into a UserModel object.
   factory UserModel.fromMap(
-    String uid,
-    Map<String, dynamic> map,
-  ) {
+      String uid,
+      Map<String, dynamic> map,
+      ) {
     return UserModel(
       uid: uid,
-      role: map['role'] as String,
-      name: map['name'] as String,
-      phoneNo: map['phone_no'] as String,
-      email: map['email'] as String,
-      approvalStatus: map['approval_status'] as String,
-      accountStatus: map['account_status'] as String,
+      role: (map['role'] as String?) ?? 'customer',
+      name: (map['name'] as String?) ?? '',
+      phoneNo: (map['phone_no'] as String?) ?? '',
+      email: (map['email'] as String?) ?? '',
+      approvalStatus: (map['approval_status'] as String?) ?? 'pending',
+      accountStatus: (map['account_status'] as String?) ?? 'active',
       approvedBy: map['approved_by'] as String?,
       approvedAt: map['approved_at'] as Timestamp?,
       createdAt: map['created_at'] as Timestamp?,

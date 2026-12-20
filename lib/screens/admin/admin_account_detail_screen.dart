@@ -41,10 +41,59 @@ class _AdminAccountDetailScreenState extends State<AdminAccountDetailScreen> {
     }
   }
 
+  Future<bool> _confirmAction({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
+    const brandGreen = Color(0xFF1E5631);
+    const softGreenBg = Color(0xFFE8F4EC);
+    const softAmberBg = Color(0xFFFFF4D6);
+    const softAmberFg = Color(0xFF8A5A00);
+    const softRoseBg = Color(0xFFFDECEC);
+    const softRoseFg = Color(0xFF9B2C2C);
+    const borderColor = Color(0xFFE5ECE7);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Account Details')),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text('Account Details'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(color: borderColor, height: 1),
+        ),
+      ),
       body: StreamBuilder<UserModel?>(
         stream: _userStream,
         builder: (context, snapshot) {
@@ -62,39 +111,92 @@ class _AdminAccountDetailScreenState extends State<AdminAccountDetailScreen> {
             return const Center(child: Text('Account not found.'));
           }
 
+          Color approvalBg = softGreenBg;
+          Color approvalFg = brandGreen;
+          if (user.isPending) {
+            approvalBg = softAmberBg;
+            approvalFg = softAmberFg;
+          } else if (user.isRejected) {
+            approvalBg = softRoseBg;
+            approvalFg = softRoseFg;
+          }
+
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user.name,
-                        style: Theme.of(context).textTheme.headlineSmall,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: user.isVendor ? softAmberBg : softGreenBg,
+                    foregroundColor: user.isVendor ? softAmberFg : brandGreen,
+                    child: Text(
+                      _initials(user.name),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
                       ),
-                      const SizedBox(height: 8),
-                      Text('UID: ${user.uid}'),
-                      Text('Role: ${user.role}'),
-                      Text('Email: ${user.email}'),
-                      Text('Phone: ${user.phoneNo}'),
-                      Text('Account Status: ${user.accountStatus}'),
-                      Text('Approval Status: ${user.approvalStatus}'),
-                      if (user.approvedBy != null)
-                        Text('Approved By: ${user.approvedBy}'),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.name,
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _StatusPill(
+                              label: user.role.toUpperCase(),
+                              bg: const Color(0xFFF2F5F3),
+                              fg: const Color(0xFF3E4C46),
+                            ),
+                            _StatusPill(
+                              label: user.approvalStatus,
+                              bg: approvalBg,
+                              fg: approvalFg,
+                            ),
+                            _StatusPill(
+                              label: user.accountStatus,
+                              bg: user.isSuspended ? softRoseBg : softGreenBg,
+                              fg: user.isSuspended ? softRoseFg : brandGreen,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              if (user.isVendor && user.isPending) ...[
-                Text(
-                  'Vendor Registration Review',
-                  style: Theme.of(context).textTheme.titleMedium,
+              const SizedBox(height: 24),
+              const _SectionLabel('Contact & Profile'),
+              _DetailRow(label: 'Email', value: user.email),
+              _DetailRow(label: 'Phone', value: user.phoneNo),
+              _DetailRow(label: 'Role', value: user.role),
+              _DetailRow(label: 'Account Status', value: user.accountStatus),
+              _DetailRow(label: 'Approval Status', value: user.approvalStatus),
+              const SizedBox(height: 20),
+              const _SectionLabel('System Metadata'),
+              _DetailRow(label: 'User ID', value: user.uid, monospace: true),
+              if (user.approvedBy != null)
+                _DetailRow(
+                  label: 'Approved By',
+                  value: user.approvedBy!,
+                  monospace: true,
                 ),
-                const SizedBox(height: 8),
+              if (user.isVendor && user.isPending) ...[
+                const SizedBox(height: 24),
+                const _SectionLabel('Vendor Registration Review'),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
@@ -102,9 +204,14 @@ class _AdminAccountDetailScreenState extends State<AdminAccountDetailScreen> {
                         onPressed: _isBusy
                             ? null
                             : () => _runAction(
-                                () => _adminService.approveVendor(user.uid),
-                                'Vendor approved.',
-                              ),
+                              () => _adminService.approveVendor(user.uid),
+                          'Vendor approved.',
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: brandGreen,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
                         child: const Text('Approve'),
                       ),
                     ),
@@ -113,47 +220,186 @@ class _AdminAccountDetailScreenState extends State<AdminAccountDetailScreen> {
                       child: OutlinedButton(
                         onPressed: _isBusy
                             ? null
-                            : () => _runAction(
+                            : () async {
+                          final ok = await _confirmAction(
+                            title: 'Reject Vendor',
+                            message:
+                            'Reject ${user.name}\'s vendor registration?',
+                            confirmLabel: 'Reject',
+                          );
+                          if (!ok) return;
+                          await _runAction(
                                 () => _adminService.rejectVendor(user.uid),
-                                'Vendor rejected.',
-                              ),
+                            'Vendor rejected.',
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: softRoseFg,
+                          side: const BorderSide(color: Color(0xFFE5B8B8)),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
                         child: const Text('Reject'),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
               ],
               if (user.isCustomer || user.isVendor) ...[
-                Text(
-                  'Account Status Control',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 24),
+                const _SectionLabel('Account Status Control'),
+                const SizedBox(height: 10),
                 if (user.isActive)
-                  FilledButton.tonal(
-                    onPressed: _isBusy
-                        ? null
-                        : () => _runAction(
-                            () => _adminService.suspendAccount(user.uid),
-                            'Account suspended.',
-                          ),
-                    child: const Text('Suspend Account'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonal(
+                      onPressed: _isBusy
+                          ? null
+                          : () async {
+                        final ok = await _confirmAction(
+                          title: 'Suspend Account',
+                          message:
+                          'Suspend ${user.name}? They will lose access until reactivated.',
+                          confirmLabel: 'Suspend',
+                        );
+                        if (!ok) return;
+                        await _runAction(
+                              () => _adminService.suspendAccount(user.uid),
+                          'Account suspended.',
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: softRoseBg,
+                        foregroundColor: softRoseFg,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: const Text('Suspend Account'),
+                    ),
                   )
                 else if (user.isSuspended)
-                  FilledButton(
-                    onPressed: _isBusy
-                        ? null
-                        : () => _runAction(
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _isBusy
+                          ? null
+                          : () => _runAction(
                             () => _adminService.reactivateAccount(user.uid),
-                            'Account reactivated.',
-                          ),
-                    child: const Text('Reactivate Account'),
+                        'Account reactivated.',
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brandGreen,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: const Text('Reactivate Account'),
+                    ),
                   ),
               ],
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.7,
+          color: Color(0xFF64726B),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.label,
+    required this.value,
+    this.monospace = false,
+  });
+
+  final String label;
+  final String value;
+  final bool monospace;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFEDF2EF))),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13.5,
+                color: Color(0xFF64726B),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: const Color(0xFF1A2420),
+                fontWeight: FontWeight.w500,
+                fontFamily: monospace ? 'monospace' : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.bg,
+    required this.fg,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: fg,
+        ),
       ),
     );
   }
