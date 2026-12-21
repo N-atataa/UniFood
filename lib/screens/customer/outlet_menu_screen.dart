@@ -12,9 +12,17 @@ import 'cart_screen.dart';
 import 'customer_cart.dart';
 
 class OutletMenuScreen extends StatefulWidget {
-  const OutletMenuScreen({super.key, required this.outlet, required this.cart});
+  const OutletMenuScreen({
+    super.key,
+    required this.outlet,
+    required this.cart,
+    this.returnToCart = false,
+  });
+
   final OutletModel outlet;
   final CustomerCart cart;
+  final bool returnToCart;
+
   @override
   State<OutletMenuScreen> createState() => _OutletMenuScreenState();
 }
@@ -26,13 +34,26 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
   late final _menuStream = MenuService().watchMenuItemsByOutlet(
     widget.outlet.outletId,
   );
+
+  void _openCart() {
+    if (widget.returnToCart) {
+      Navigator.pop(context);
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => CartScreen(cart: widget.cart)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(widget.outlet.name),
-        actions: [CustomerCartButton(cart: widget.cart)],
+        actions: [CustomerCartButton(cart: widget.cart, onPressed: _openCart)],
       ),
       body: StreamBuilder<OutletModel?>(
         stream: _outletStream,
@@ -221,12 +242,7 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                           child: SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => CartScreen(cart: widget.cart),
-                                ),
-                              ),
+                              onPressed: _openCart,
                               icon: const Icon(Icons.shopping_bag_outlined),
                               label: Text(
                                 'View cart · ${widget.cart.count} items',

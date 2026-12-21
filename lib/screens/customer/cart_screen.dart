@@ -9,10 +9,14 @@ import '../../services/outlet_service.dart';
 import 'checkout_payment_screen.dart';
 import 'customer_cart.dart';
 import 'order_detail_screen.dart';
+import 'outlet_menu_screen.dart';
 
 class CustomerCartButton extends StatelessWidget {
-  const CustomerCartButton({super.key, required this.cart});
+  const CustomerCartButton({super.key, required this.cart, this.onPressed});
+
   final CustomerCart cart;
+  final VoidCallback? onPressed;
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -24,10 +28,12 @@ class CustomerCartButton extends StatelessWidget {
           isLabelVisible: cart.count > 0,
           child: const Icon(Icons.shopping_bag_outlined),
         ),
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => CartScreen(cart: cart)),
-        ),
+        onPressed:
+            onPressed ??
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => CartScreen(cart: cart)),
+            ),
       ),
     );
   }
@@ -292,6 +298,31 @@ class _CartScreenState extends State<CartScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            OutlinedButton.icon(
+                              onPressed:
+                                  outlet != null &&
+                                      ready &&
+                                      !cart.isLocked &&
+                                      !_openingCheckout
+                                  ? () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => OutletMenuScreen(
+                                            outlet: outlet,
+                                            cart: cart,
+                                            returnToCart: true,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                              icon: const Icon(Icons.add),
+                              label: Text(
+                                'Add more from ${outlet?.name ?? cart.outletName ?? 'this outlet'}',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
                             if (!allAvailable && menuSnap.hasData)
                               const Text(
                                 'Remove unavailable items before checkout.',
