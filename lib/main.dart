@@ -1,131 +1,281 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import 'firebase_options.dart';
+import 'models/user_model.dart';
+import 'services/auth_service.dart';
+import 'services/user_service.dart';
+import 'screens/auth/customer_login_screen.dart';
+import 'screens/admin/admin_shell.dart';
+import 'screens/customer/home_discovery_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
-  debugPrint('Firebase initialized successfully');
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final AuthService _authService = AuthService();
+
+  late final Stream<User?> _authStream;
+
+  bool _registrationInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _authStream = _authService.authStateChanges;
+  }
+
+  void _setRegistrationBusy(bool value) {
+    if (!mounted) return;
+
+    setState(() => _registrationInProgress = value);
+  }
+
+  Widget _buildLoginApp() {
+    return _buildApp(
+      appKey: 'signed-out',
+      home: CustomerLoginScreen(
+        onRegistrationBusyChanged: _setRegistrationBusy,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+    return StreamBuilder<User?>(
+      stream: _authStream,
+      builder: (context, snapshot) {
+        // Keep the registration screen mounted until
+        // Firebase Authentication and profile creation finish.
+        if (_registrationInProgress) {
+          return _buildLoginApp();
+        }
+
+        if (snapshot.hasError) {
+          return _buildApp(
+            appKey: 'auth-error',
+            home: const AccessStatusScreen(
+              message: 'Unable to verify authentication.',
+            ),
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return _buildApp(appKey: 'auth-loading', home: const LoadingScreen());
+        }
+
+        final user = snapshot.data;
+
+        if (user == null) {
+          return _buildLoginApp();
+        }
+
+        return UserProfileGate(key: ValueKey(user.uid), uid: user.uid);
+      },
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+class UserProfileGate extends StatefulWidget {
+  const UserProfileGate({super.key, required this.uid});
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+  final String uid;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<UserProfileGate> createState() => _UserProfileGateState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _UserProfileGateState extends State<UserProfileGate> {
+  final UserService _userService = UserService();
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  late final Stream<UserModel?> _profileStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileStream = _observeProfile();
+  }
+
+  Stream<UserModel?> _observeProfile() async* {
+    // Retrieve the profile from the server first.
+    yield await _userService.getUserById(widget.uid);
+
+    // Monitor subsequent profile and permission changes.
+    yield* _userService.watchUserById(widget.uid);
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+    return StreamBuilder<UserModel?>(
+      stream: _profileStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _buildApp(
+            appKey: '${widget.uid}:profile-error',
+            home: const AccessStatusScreen(
+              message: 'Unable to retrieve your account profile.',
             ),
-          ],
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return _buildApp(
+            appKey: '${widget.uid}:profile-loading',
+            home: const LoadingScreen(),
+          );
+        }
+
+        final profile = snapshot.data;
+
+        if (profile == null) {
+          return _buildApp(
+            appKey: '${widget.uid}:missing-profile',
+            home: const AccessStatusScreen(
+              message:
+                  'Your account profile is missing. '
+                  'Registration recovery is required.',
+            ),
+          );
+        }
+
+        if (profile.canAccessAdminFeatures) {
+          return _buildApp(
+            appKey: '${widget.uid}:admin',
+            seedColor: Colors.deepPurple,
+            home: const AdminShell(),
+          );
+        }
+
+        if (profile.canAccessCustomerFeatures) {
+          return _buildApp(
+            appKey: '${widget.uid}:customer',
+            home: const HomeDiscoveryScreen(),
+          );
+        }
+
+        if (profile.canAccessVendorFeatures) {
+          return _buildApp(
+            appKey: '${widget.uid}:vendor',
+            home: AccessStatusScreen(
+              message:
+                  'Welcome, ${profile.name}!\n\n'
+                  'Vendor authentication is successful. '
+                  'Vendor feature integration is in progress.',
+            ),
+          );
+        }
+
+        String message = 'Your account does not have access.';
+
+        if (profile.isSuspended) {
+          message = 'Your account has been suspended.';
+        } else if (profile.isVendor && profile.isPending) {
+          message = 'Your vendor account is awaiting approval.';
+        } else if (profile.isVendor && profile.isRejected) {
+          message = 'Your vendor registration has been rejected.';
+        }
+
+        return _buildApp(
+          appKey: '${widget.uid}:restricted',
+          home: AccessStatusScreen(message: message),
+        );
+      },
+    );
+  }
+}
+
+MaterialApp _buildApp({
+  required String appKey,
+  required Widget home,
+  Color seedColor = Colors.deepOrange,
+}) {
+  return MaterialApp(
+    key: ValueKey(appKey),
+    title: 'UniFood',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: seedColor),
+      useMaterial3: true,
+    ),
+    home: home,
+  );
+}
+
+class LoadingScreen extends StatelessWidget {
+  const LoadingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+  }
+}
+
+class AccessStatusScreen extends StatefulWidget {
+  const AccessStatusScreen({super.key, required this.message});
+
+  final String message;
+
+  @override
+  State<AccessStatusScreen> createState() => _AccessStatusScreenState();
+}
+
+class _AccessStatusScreenState extends State<AccessStatusScreen> {
+  final AuthService _authService = AuthService();
+
+  bool _isLoggingOut = false;
+
+  Future<void> _logout() async {
+    if (_isLoggingOut) return;
+
+    setState(() => _isLoggingOut = true);
+
+    try {
+      await _authService.logout();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to log out. Please try again.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoggingOut = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('UniFood')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.message, textAlign: TextAlign.center),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _isLoggingOut ? null : _logout,
+                child: Text(_isLoggingOut ? 'Logging out...' : 'Log Out'),
+              ),
+            ],
+          ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
