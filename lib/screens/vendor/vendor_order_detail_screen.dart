@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/display_format.dart';
+
 import 'vendor_models.dart';
 import 'vendor_store.dart';
 import 'vendor_theme.dart';
@@ -120,7 +122,7 @@ class VendorOrderDetailScreen extends StatelessWidget {
               order.status == OrderStatus.newOrder;
 
           return Scaffold(
-            appBar: AppBar(title: Text('Order #${shortId(order.id)}')),
+            appBar: AppBar(title: Text(orderDisplayReference(order.id))),
             body: SafeArea(
               child: ListView(
                 padding: const EdgeInsets.all(16),

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../widgets/media_thumbnail.dart';
+
 import '../../models/menu_item_model.dart';
 import '../../models/outlet_model.dart';
 import '../../services/menu_service.dart';
@@ -211,10 +213,17 @@ class _CartScreenState extends State<CartScreen> {
                         children: quantities.entries.map((entry) {
                           final item = byId[entry.key];
                           return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
                             child: Padding(
                               padding: const EdgeInsets.all(12),
                               child: Row(
                                 children: [
+                                  MediaThumbnail(
+                                    path: item?.imagePath ?? '',
+                                    width: 48,
+                                    height: 48,
+                                  ),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:

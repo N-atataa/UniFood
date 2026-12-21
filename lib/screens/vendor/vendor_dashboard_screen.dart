@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/display_format.dart';
+import '../../widgets/media_thumbnail.dart';
+
 import 'vendor_models.dart';
 import 'vendor_store.dart';
 import 'vendor_theme.dart';
@@ -54,15 +57,28 @@ class VendorDashboardScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    outlet.name,
-                    style: textTheme.headlineSmall?.copyWith(
-                      color: UfColors.text,
-                    ),
+                  Row(
+                    children: [
+                      MediaThumbnail(
+                        path: outlet.imagePath,
+                        width: 56,
+                        height: 56,
+                        fallbackIcon: Icons.storefront_outlined,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          outlet.name,
+                          style: textTheme.headlineSmall?.copyWith(
+                            color: UfColors.text,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${outlet.address} • ${outlet.openingTime} - ${outlet.closingTime}',
+                    '${outlet.address} • ${formatHours(outlet.openingTime, outlet.closingTime)}',
                     style: textTheme.bodyMedium?.copyWith(color: UfColors.text),
                   ),
                   const SizedBox(height: 8),

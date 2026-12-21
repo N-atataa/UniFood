@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'firebase_options.dart';
+import 'theme/unifood_theme.dart';
 import 'models/user_model.dart';
 import 'services/auth_service.dart';
 import 'services/user_service.dart';
@@ -155,7 +156,6 @@ class _UserProfileGateState extends State<UserProfileGate> {
         if (profile.canAccessAdminFeatures) {
           return _buildApp(
             appKey: '${widget.uid}:admin',
-            seedColor: Colors.deepPurple,
             home: const AdminShell(),
           );
         }
@@ -196,16 +196,12 @@ class _UserProfileGateState extends State<UserProfileGate> {
 MaterialApp _buildApp({
   required String appKey,
   required Widget home,
-  Color seedColor = Colors.deepOrange,
 }) {
   return MaterialApp(
     key: ValueKey(appKey),
     title: 'UniFood',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: seedColor),
-      useMaterial3: true,
-    ),
+    theme: buildUniFoodTheme(),
     home: home,
   );
 }

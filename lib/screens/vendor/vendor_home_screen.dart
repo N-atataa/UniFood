@@ -8,6 +8,7 @@ import 'vendor_menu_screen.dart';
 import 'vendor_orders_screen.dart';
 import 'vendor_outlet_screen.dart';
 import 'vendor_store.dart';
+import '../../widgets/unifood_logo.dart';
 
 /// Main vendor screen: consistent bottom navigation for the four sections.
 class VendorHomeScreen extends StatefulWidget {
@@ -132,6 +133,10 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
           final ready = !_store.loading && _store.error == null;
           return Scaffold(
             appBar: AppBar(
+              leading: const Padding(
+                padding: EdgeInsets.all(8),
+                child: UniFoodLogo(),
+              ),
               title: Text(
                 ready && !hasOutlet ? 'Set up outlet' : _titles[_index],
               ),

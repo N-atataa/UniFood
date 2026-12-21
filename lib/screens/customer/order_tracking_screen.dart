@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/unifood_theme.dart';
+import '../../utils/display_format.dart';
+
 import '../../models/order_model.dart';
 import '../../models/outlet_model.dart';
 import '../../services/order_service.dart';
@@ -44,16 +47,19 @@ class _OrderOutletNameState extends State<OrderOutletName> {
 }
 
 class OrderTrackingScreen extends StatefulWidget {
-  const OrderTrackingScreen({super.key});
+  const OrderTrackingScreen({super.key, this.embedded = false});
+  final bool embedded;
   @override
   State<OrderTrackingScreen> createState() => _OrderTrackingScreenState();
 }
 
 class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   final _orders = OrderService().watchMyCustomerOrders();
+  bool _past = false;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Order Tracking')),
+    backgroundColor: const Color(0xFFF4F7FA),
+    appBar: widget.embedded ? null : AppBar(title: const Text('Your Orders')),
     body: StreamBuilder<List<OrderModel>>(
       stream: _orders,
       builder: (context, snapshot) {
@@ -65,84 +71,128 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final orders = snapshot.data!;
-        if (orders.isEmpty) return const Center(child: Text('No orders yet.'));
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: orders.length,
-          itemBuilder: (context, index) {
-            final order = orders[index];
-            return Card(
-              key: ValueKey(order.orderId),
-              margin: const EdgeInsets.only(bottom: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+        final orders = snapshot.data!
+            .where((order) => (order.status == 'collected') == _past)
+            .toList();
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final past in [false, true]) ...[
+                    ChoiceChip(
+                      label: Text(past ? 'Past Orders' : 'Active'),
+                      selected: _past == past,
+                      labelStyle: TextStyle(
+                        color: _past == past ? Colors.white : UfColors.navy,
+                      ),
+                      onSelected: (_) => setState(() => _past = past),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
               ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => OrderDetailScreen(orderId: order.orderId),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OrderOutletName(
-                              key: ValueKey(order.outletId),
-                              outletId: order.outletId,
+            ),
+            Expanded(
+              child: orders.isEmpty
+                  ? Center(
+                      child: Text(
+                        _past ? 'No past orders.' : 'No active orders.',
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: orders.length,
+                      itemBuilder: (context, index) {
+                        final order = orders[index];
+                        return Card(
+                          key: ValueKey(order.orderId),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    OrderDetailScreen(orderId: order.orderId),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OrderOutletName(
+                                          key: ValueKey(order.outletId),
+                                          outletId: order.outletId,
+                                        ),
+                                      ),
+                                      Text(
+                                        order.formattedTotal,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(orderDisplayReference(order.orderId)),
+                                  if (order.submittedAt != null)
+                                    Text(
+                                      MaterialLocalizations.of(context)
+                                          .formatShortDate(
+                                            order.submittedAt!.toDate(),
+                                          ),
+                                    ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    order.items
+                                        .map(
+                                          (item) =>
+                                              '${item.quantity} × ${item.name}',
+                                        )
+                                        .join(', '),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      Chip(
+                                        label: Text(
+                                          orderStatusLabel(order.status),
+                                        ),
+                                      ),
+                                      Chip(
+                                        label: Text(
+                                          paymentStatusLabel(
+                                            order.payment.status,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Text('View Order Details'),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          Text(
-                            order.formattedTotal,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Order #${order.orderId.substring(0, order.orderId.length > 8 ? 8 : order.orderId.length)}',
-                      ),
-                      if (order.submittedAt != null)
-                        Text(
-                          MaterialLocalizations.of(context)
-                              .formatShortDate(order.submittedAt!.toDate()),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        order.items
-                            .map((item) => '${item.quantity} × ${item.name}')
-                            .join(', '),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          Chip(label: Text(orderStatusLabel(order.status))),
-                          Chip(
-                            label: Text(
-                              paymentStatusLabel(order.payment.status),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Align(
-                        alignment: Alignment.centerRight,
-                        child: Text('View Order Details'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+                        );
+                      },
+                    ),
+            ),
+          ],
         );
       },
     ),

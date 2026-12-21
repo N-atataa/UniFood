@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/display_format.dart';
+
 import '../../models/order_model.dart';
 import '../../services/media_service.dart';
 import '../../services/order_service.dart';
@@ -54,7 +56,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       outletId: order.outletId,
                     ),
                     const SizedBox(height: 8),
-                    SelectableText('Order ID: ${order.orderId}'),
+                    Text(
+                      orderDisplayReference(order.orderId),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    SelectableText(
+                      'Order ID: ${order.orderId}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                     const SizedBox(height: 10),
                     Text(
                       orderStatusLabel(order.status),

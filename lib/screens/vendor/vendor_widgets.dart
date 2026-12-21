@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/display_format.dart';
+
 import 'vendor_models.dart';
 import 'vendor_order_detail_screen.dart';
 import 'vendor_theme.dart';
@@ -155,7 +157,7 @@ class OrderCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Order #${shortId(order.id)}',
+                      orderDisplayReference(order.id),
                       style: textTheme.titleMedium,
                     ),
                   ),

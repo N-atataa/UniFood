@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/outlet_model.dart';
 import '../../services/admin_service.dart';
+import '../../widgets/unifood_logo.dart';
 
 class AdminOutletsScreen extends StatefulWidget {
   const AdminOutletsScreen({super.key});
@@ -63,6 +64,10 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        leading: const Padding(
+          padding: EdgeInsets.all(8),
+          child: UniFoodLogo(),
+        ),
         title: const Text('Outlet Management'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,

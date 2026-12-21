@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/display_format.dart';
+
 import '../../services/outlet_service.dart';
 import 'vendor_media_picker.dart';
 import 'vendor_store.dart';
@@ -28,6 +30,7 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
       _open,
       _close;
   late final Set<String> _days;
+  late String _openingValue, _closingValue;
   bool _saving = false;
 
   @override
@@ -43,8 +46,10 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
     _longitude = TextEditingController(
       text: outlet?.location.longitude.toString() ?? '',
     );
-    _open = TextEditingController(text: outlet?.openingTime ?? '08:00');
-    _close = TextEditingController(text: outlet?.closingTime ?? '18:00');
+    _openingValue = outlet?.openingTime ?? '08:00';
+    _closingValue = outlet?.closingTime ?? '18:00';
+    _open = TextEditingController(text: formatClock(_openingValue));
+    _close = TextEditingController(text: formatClock(_closingValue));
     _days = {...?outlet?.operatingDays};
   }
 
@@ -65,7 +70,8 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
   }
 
   Future<void> _pickTime(TextEditingController controller) async {
-    final parts = controller.text.split(':');
+    final isOpening = identical(controller, _open);
+    final parts = (isOpening ? _openingValue : _closingValue).split(':');
     final hour = parts.length == 2 ? int.tryParse(parts[0]) : null;
     final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
     final picked = await showTimePicker(
@@ -81,8 +87,14 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
           : const TimeOfDay(hour: 8, minute: 0),
     );
     if (picked != null && mounted) {
-      controller.text =
+      final value =
           '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+      if (isOpening) {
+        _openingValue = value;
+      } else {
+        _closingValue = value;
+      }
+      controller.text = formatClock(value);
     }
   }
 
@@ -99,7 +111,7 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
     if (_saving || widget.store.busy) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    if (_open.text == _close.text || _days.isEmpty) {
+    if (_openingValue == _closingValue || _days.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -117,8 +129,8 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
         description: _description.text.trim(),
         latitude: double.parse(_latitude.text.trim()),
         longitude: double.parse(_longitude.text.trim()),
-        openingTime: _open.text,
-        closingTime: _close.text,
+        openingTime: _openingValue,
+        closingTime: _closingValue,
         operatingDays: OutletService.validOperatingDays
             .where(_days.contains)
             .toList(),

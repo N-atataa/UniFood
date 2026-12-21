@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../widgets/media_thumbnail.dart';
+
 import 'vendor_menu_item_form_screen.dart';
 import 'vendor_models.dart';
 import 'vendor_store.dart';
@@ -70,10 +72,11 @@ class VendorMenuScreen extends StatelessWidget {
                         VendorMenuItemFormScreen(item: item, store: store),
                   ),
                 ),
-                leading: CircleAvatar(
-                  backgroundColor: UfColors.surface,
-                  foregroundColor: UfColors.navy,
-                  child: Icon(categoryIcon(item.category)),
+                leading: MediaThumbnail(
+                  path: item.imagePath,
+                  width: 48,
+                  height: 48,
+                  fallbackIcon: categoryIcon(item.category),
                 ),
                 title: Text(item.name, style: textTheme.titleMedium),
                 subtitle: Column(

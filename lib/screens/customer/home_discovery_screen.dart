@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/menu_item_model.dart';
 import '../../models/outlet_model.dart';
 import '../../services/auth_service.dart';
+import '../../services/menu_service.dart';
 import '../../services/outlet_service.dart';
+import '../../theme/unifood_theme.dart';
+import '../../utils/display_format.dart';
+import '../../widgets/media_thumbnail.dart';
+import '../../widgets/unifood_logo.dart';
 import 'cart_screen.dart';
 import 'customer_cart.dart';
 import 'order_tracking_screen.dart';
@@ -18,6 +24,7 @@ class HomeDiscoveryScreen extends StatefulWidget {
 class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
   final _cart = CustomerCart();
   final _outlets = OutletService().watchVisibleOutlets();
+  int _tab = 0;
   String _filter = 'All';
   String _query = '';
   bool _loggingOut = false;
@@ -43,144 +50,343 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
     }
   }
 
+  void _openOutlet(OutletModel outlet) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OutletMenuScreen(outlet: outlet, cart: _cart),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isFood = _tab == 0;
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FA),
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              'UniFood',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-            ),
-            Text('UNIMAS Campus Cafeterias', style: TextStyle(fontSize: 12)),
+            if (_tab != 2) ...[
+              const UniFoodLogo(),
+              const SizedBox(width: 8),
+            ],
+            Expanded(child: Text(_tab == 2 ? 'Your Orders' : 'UniFood')),
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Order Tracking',
-            icon: const Icon(Icons.receipt_long_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const OrderTrackingScreen()),
-            ),
-          ),
           CustomerCartButton(cart: _cart),
           IconButton(
             tooltip: 'Log out',
-            icon: const Icon(Icons.logout),
             onPressed: _loggingOut ? null : _logout,
+            icon: const Icon(Icons.logout),
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
-              decoration: InputDecoration(
-                hintText: 'Search cafeteria...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            children: ['All', 'Open', 'Closed']
-                .map(
-                  (filter) => ChoiceChip(
-                    label: Text(filter),
-                    selected: _filter == filter,
-                    onSelected: (_) => setState(() => _filter = filter),
+      body: _tab == 2
+          ? const OrderTrackingScreen(embedded: true)
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isFood ? 'What are you craving?' : 'Campus outlets',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: ValueKey(_tab),
+                        onChanged: (value) =>
+                            setState(() => _query = value.trim().toLowerCase()),
+                        decoration: InputDecoration(
+                          hintText: isFood
+                              ? 'Search food or outlets'
+                              : 'Search outlets',
+                          prefixIcon: const Icon(Icons.search),
+                        ),
+                      ),
+                      if (!isFood) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          children: ['All', 'Open', 'Closed'].map((filter) {
+                            final selected = _filter == filter;
+                            return ChoiceChip(
+                              label: Text(filter),
+                              selected: selected,
+                              labelStyle: TextStyle(
+                                color: selected ? Colors.white : UfColors.navy,
+                              ),
+                              onSelected: (_) =>
+                                  setState(() => _filter = filter),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ],
                   ),
-                )
-                .toList(),
-          ),
-          Expanded(
-            child: StreamBuilder<List<OutletModel>>(
-              stream: _outlets,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Text('Unable to load outlets: ${snapshot.error}'),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final outlets = snapshot.data!.where((outlet) {
-                  final matches =
-                      '${outlet.name} ${outlet.address} ${outlet.description}'
-                          .toLowerCase()
-                          .contains(_query);
-                  return outlet.isVisible &&
-                      matches &&
-                      (_filter == 'All' ||
-                          (_filter == 'Open' ? outlet.isOpen : !outlet.isOpen));
-                }).toList();
-                if (outlets.isEmpty) {
-                  return const Center(
-                    child: Text('No matching outlets found.'),
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: outlets.length,
-                  itemBuilder: (context, index) {
-                    final outlet = outlets[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.all(14),
-                        leading: CircleAvatar(
-                          radius: 26,
+                ),
+                Expanded(
+                  child: StreamBuilder<List<OutletModel>>(
+                    stream: _outlets,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Center(
                           child: Text(
-                            outlet.name.isEmpty
-                                ? '?'
-                                : outlet.name.substring(0, 1).toUpperCase(),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                            ),
+                            'Unable to load outlets. Please try again.',
                           ),
-                        ),
-                        title: Text(
-                          outlet.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          '${outlet.address}\n${outlet.openingTime} – ${outlet.closingTime}',
-                        ),
-                        trailing: Chip(
-                          label: Text(outlet.isOpen ? 'Open' : 'Closed'),
-                        ),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                OutletMenuScreen(outlet: outlet, cart: _cart),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final visible = snapshot.data!
+                          .where((outlet) => outlet.isVisible)
+                          .toList();
+                      final outlets = isFood
+                          ? visible
+                          : visible.where((outlet) {
+                              final matches =
+                                  '${outlet.name} ${outlet.address} ${outlet.description}'
+                                      .toLowerCase()
+                                      .contains(_query);
+                              return matches &&
+                                  (_filter == 'All' ||
+                                      (_filter == 'Open'
+                                          ? outlet.isOpen
+                                          : !outlet.isOpen));
+                            }).toList();
+                      if (outlets.isEmpty) {
+                        return const Center(
+                          child: Text('No matching outlets found.'),
+                        );
+                      }
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        itemCount: outlets.length,
+                        itemBuilder: (context, index) {
+                          final outlet = outlets[index];
+                          return isFood
+                              ? _FoodGroup(
+                                  key: ValueKey('food-${outlet.outletId}'),
+                                  outlet: outlet,
+                                  query: _query,
+                                  onOpen: () => _openOutlet(outlet),
+                                )
+                              : _OutletCard(
+                                  key: ValueKey(outlet.outletId),
+                                  outlet: outlet,
+                                  onOpen: () => _openOutlet(outlet),
+                                );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) {
+          if (index == _tab) return;
+          setState(() {
+            _tab = index;
+            _query = '';
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Discover',
+          ),
+          // No distance claim or simulated map until GPS is implemented.
+          NavigationDestination(
+            icon: Icon(Icons.place_outlined),
+            selectedIcon: Icon(Icons.place),
+            label: 'Outlets',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Orders',
           ),
         ],
       ),
     );
   }
+}
+
+class _OutletCard extends StatelessWidget {
+  const _OutletCard({super.key, required this.outlet, required this.onOpen});
+  final OutletModel outlet;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MediaThumbnail(
+              path: outlet.imagePath,
+              width: 78,
+              height: 78,
+              fallbackIcon: Icons.storefront_outlined,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    outlet.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(outlet.address),
+                  Text(formatHours(outlet.openingTime, outlet.closingTime)),
+                  const SizedBox(height: 6),
+                  UfStatusPill(
+                    label: outlet.isOpen ? 'Open' : 'Closed',
+                    tone: outlet.isOpen ? UfTone.positive : UfTone.negative,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: UfColors.navy),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Subscribes only to menus of currently visible outlets. Food cards lead
+/// to the existing outlet menu, where cart restrictions remain enforced.
+class _FoodGroup extends StatefulWidget {
+  const _FoodGroup({
+    super.key,
+    required this.outlet,
+    required this.query,
+    required this.onOpen,
+  });
+  final OutletModel outlet;
+  final String query;
+  final VoidCallback onOpen;
+
+  @override
+  State<_FoodGroup> createState() => _FoodGroupState();
+}
+
+class _FoodGroupState extends State<_FoodGroup> {
+  late final _menu = MenuService().watchMenuItemsByOutlet(
+    widget.outlet.outletId,
+  );
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<MenuItemModel>>(
+    stream: _menu,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _OutletCard(outlet: widget.outlet, onOpen: widget.onOpen);
+      }
+      if (!snapshot.hasData) {
+        return const Padding(
+          padding: EdgeInsets.all(12),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      final outlet = widget.outlet;
+      final items = snapshot.data!
+          .where(
+            (item) =>
+                '${item.name} ${item.description} ${item.category} ${outlet.name} ${outlet.address}'
+                    .toLowerCase()
+                    .contains(widget.query),
+          )
+          .toList();
+      if (items.isEmpty) {
+        if (widget.query.isNotEmpty) {
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text('No matching food at ${outlet.name}.'),
+          );
+        }
+        return _OutletCard(outlet: outlet, onOpen: widget.onOpen);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+            child: Text(
+              outlet.name,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          for (final item in items)
+            Card(
+              key: ValueKey(item.menuItemId),
+              margin: const EdgeInsets.only(bottom: 10),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: widget.onOpen,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      MediaThumbnail(
+                        path: item.imagePath,
+                        width: 64,
+                        height: 64,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(item.category),
+                            Text(
+                              item.formattedPrice,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            UfStatusPill(
+                              label: outlet.isOpen && item.isAvailable
+                                  ? 'Available'
+                                  : !outlet.isOpen
+                                  ? 'Outlet closed'
+                                  : 'Unavailable',
+                              tone: outlet.isOpen && item.isAvailable
+                                  ? UfTone.positive
+                                  : UfTone.negative,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, color: UfColors.navy),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

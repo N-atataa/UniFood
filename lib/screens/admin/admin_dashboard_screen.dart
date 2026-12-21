@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/outlet_model.dart';
 import '../../models/user_model.dart';
 import '../../services/admin_service.dart';
+import '../../widgets/unifood_logo.dart';
 import 'admin_account_detail_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -33,6 +34,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const Padding(
+          padding: EdgeInsets.all(8),
+          child: UniFoodLogo(),
+        ),
         title: const Text('Admin Dashboard'),
         backgroundColor: const Color(0xFFF4F8F5).withValues(alpha: 0.94),
         surfaceTintColor: Colors.transparent,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/user_service.dart';
+import '../../widgets/unifood_logo.dart';
 
 class AdminProfileScreen extends StatefulWidget {
   const AdminProfileScreen({super.key});
@@ -81,6 +82,10 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        leading: const Padding(
+          padding: EdgeInsets.all(8),
+          child: UniFoodLogo(),
+        ),
         title: const Text('Admin Profile'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,

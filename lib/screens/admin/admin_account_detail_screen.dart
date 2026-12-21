@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/user_model.dart';
 import '../../services/admin_service.dart';
+import '../../widgets/unifood_logo.dart';
 
 class AdminAccountDetailScreen extends StatefulWidget {
   const AdminAccountDetailScreen({super.key, required this.uid});
@@ -86,6 +87,10 @@ class _AdminAccountDetailScreenState extends State<AdminAccountDetailScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        leading: const Padding(
+          padding: EdgeInsets.all(8),
+          child: UniFoodLogo(),
+        ),
         title: const Text('Account Details'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,

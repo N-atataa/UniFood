@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/unifood_theme.dart';
+import '../../utils/display_format.dart';
+import '../../widgets/media_thumbnail.dart';
+
 import '../../models/menu_item_model.dart';
 import '../../models/outlet_model.dart';
 import '../../services/menu_service.dart';
@@ -25,6 +29,7 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(widget.outlet.name),
         actions: [CustomerCartButton(cart: widget.cart)],
@@ -44,10 +49,48 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
           }
           return Column(
             children: [
-              ListTile(
-                title: Text(outlet.address),
-                subtitle: Text('${outlet.openingTime} – ${outlet.closingTime}'),
-                trailing: Chip(label: Text(outlet.isOpen ? 'Open' : 'Closed')),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(24),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MediaThumbnail(
+                      path: outlet.imagePath,
+                      width: 84,
+                      height: 84,
+                      fallbackIcon: Icons.storefront_outlined,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            outlet.name,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          Text(outlet.address),
+                          Text(
+                            formatHours(outlet.openingTime, outlet.closingTime),
+                          ),
+                          const SizedBox(height: 6),
+                          UfStatusPill(
+                            label: outlet.isOpen ? 'Open' : 'Closed',
+                            tone: outlet.isOpen
+                                ? UfTone.positive
+                                : UfTone.negative,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Expanded(
                 child: StreamBuilder<List<MenuItemModel>>(
@@ -86,6 +129,12 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  MediaThumbnail(
+                                    path: item.imagePath,
+                                    width: 64,
+                                    height: 64,
+                                  ),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -99,7 +148,9 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                                           ),
                                         ),
                                         const SizedBox(height: 4),
-                                        Text(item.description),
+                                        if (item.description.isNotEmpty)
+                                          Text(item.description),
+                                        Text(item.category),
                                         const SizedBox(height: 8),
                                         Text(
                                           item.formattedPrice,
@@ -107,15 +158,25 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        if (!item.isAvailable)
-                                          const Text('Unavailable'),
+                                        const SizedBox(height: 6),
+                                        UfStatusPill(
+                                          label:
+                                              outlet.isOpen && item.isAvailable
+                                              ? 'Available'
+                                              : 'Unavailable',
+                                          tone:
+                                              outlet.isOpen && item.isAvailable
+                                              ? UfTone.positive
+                                              : UfTone.negative,
+                                        ),
                                         if (quantity > 0)
                                           Text('$quantity in cart'),
                                       ],
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  FilledButton.tonal(
+                                  IconButton.filled(
+                                    tooltip: 'Add ${item.name} to cart',
                                     onPressed:
                                         outlet.isOpen &&
                                             item.isAvailable &&
@@ -137,7 +198,7 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                                             );
                                           }
                                         : null,
-                                    child: const Text('Add'),
+                                    icon: const Icon(Icons.add),
                                   ),
                                 ],
                               ),
@@ -148,6 +209,32 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                     );
                   },
                 ),
+              ),
+              AnimatedBuilder(
+                animation: widget.cart,
+                builder: (context, _) => widget.cart.count == 0
+                    ? const SizedBox.shrink()
+                    : SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => CartScreen(cart: widget.cart),
+                                ),
+                              ),
+                              icon: const Icon(Icons.shopping_bag_outlined),
+                              label: Text(
+                                'View cart · ${widget.cart.count} items',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ],
           );
