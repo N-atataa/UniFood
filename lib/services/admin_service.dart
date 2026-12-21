@@ -303,10 +303,25 @@ class AdminService {
         return;
       }
 
+      final outletRef = _outlets.doc(userId);
+
+      final outletSnapshot = user.isVendor && newStatus == 'suspended'
+          ? await transaction.get(outletRef)
+          : null;
+
+      _ensureSameAdmin(adminId);
+
       transaction.update(userRef, {
         'account_status': newStatus,
         'updated_at': FieldValue.serverTimestamp(),
       });
+
+      if (outletSnapshot?.exists == true) {
+        transaction.update(outletRef, {
+          'is_open': false,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+      }
     });
   }
 

@@ -94,21 +94,31 @@ service cloud.firestore {
         request.resource.data.updated_at == request.time;
     }
 
-    function isValidAccountStatusUpdate() {
-      return resource.data.role in ['customer', 'vendor'] &&
+    function isValidAccountStatusUpdate(userId) {
+      let outletPath =
+        /databases/$(database)/documents/outlets/$(userId);
 
-        request.resource.data.diff(resource.data)
+      return resource.data.role in ['customer', 'vendor']
+
+        && request.resource.data.diff(resource.data)
           .affectedKeys().hasOnly([
             'account_status',
             'updated_at'
-          ]) &&
+          ])
 
-        request.resource.data.account_status in [
+        && request.resource.data.account_status in [
           'active',
           'suspended'
-        ] &&
+        ]
 
-        request.resource.data.updated_at == request.time;
+        && (
+          resource.data.role != 'vendor'
+          || request.resource.data.account_status != 'suspended'
+          || !existsAfter(outletPath)
+          || getAfter(outletPath).data.is_open == false
+        )
+
+        && request.resource.data.updated_at == request.time;
     }
 
     // Validate a newly registered user profile.
@@ -734,7 +744,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         && (
           isValidVendorApproval()
-          || isValidAccountStatusUpdate()
+          || isValidAccountStatusUpdate(userId)
         );
     }
 
@@ -778,6 +788,28 @@ service cloud.firestore {
           ])
         && request.resource.data.is_visible is bool
         && request.resource.data.updated_at == request.time;
+
+        // Administrators may close a suspended vendor's outlet.
+        allow update: if isAdmin()
+          && resource.data.vendor_ID == outletId
+
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'is_open',
+              'updated_at'
+            ])
+
+          && request.resource.data.is_open == false
+
+          && getAfter(
+            /databases/$(database)/documents/users/$(outletId)
+          ).data.role == 'vendor'
+
+          && getAfter(
+            /databases/$(database)/documents/users/$(outletId)
+          ).data.account_status == 'suspended'
+
+          && request.resource.data.updated_at == request.time;
     }
 
 
