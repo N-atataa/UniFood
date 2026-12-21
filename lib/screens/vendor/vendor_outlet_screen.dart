@@ -1,0 +1,339 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/outlet_service.dart';
+import 'vendor_media_picker.dart';
+import 'vendor_store.dart';
+
+/// Outlet registration and editing using the existing backend schema.
+class VendorOutletScreen extends StatefulWidget {
+  const VendorOutletScreen({
+    super.key,
+    required this.store,
+    this.isSetup = false,
+  });
+  final VendorStore store;
+  final bool isSetup;
+
+  @override
+  State<VendorOutletScreen> createState() => _VendorOutletScreenState();
+}
+
+class _VendorOutletScreenState extends State<VendorOutletScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name,
+      _address,
+      _description,
+      _latitude,
+      _longitude,
+      _open,
+      _close;
+  late final Set<String> _days;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final outlet = widget.store.outlet;
+    _name = TextEditingController(text: outlet?.name ?? '');
+    _address = TextEditingController(text: outlet?.address ?? '');
+    _description = TextEditingController(text: outlet?.description ?? '');
+    _latitude = TextEditingController(
+      text: outlet?.location.latitude.toString() ?? '',
+    );
+    _longitude = TextEditingController(
+      text: outlet?.location.longitude.toString() ?? '',
+    );
+    _open = TextEditingController(text: outlet?.openingTime ?? '08:00');
+    _close = TextEditingController(text: outlet?.closingTime ?? '18:00');
+    _days = {...?outlet?.operatingDays};
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _name,
+      _address,
+      _description,
+      _latitude,
+      _longitude,
+      _open,
+      _close,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _pickTime(TextEditingController controller) async {
+    final parts = controller.text.split(':');
+    final hour = parts.length == 2 ? int.tryParse(parts[0]) : null;
+    final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime:
+          hour != null &&
+              minute != null &&
+              hour >= 0 &&
+              hour < 24 &&
+              minute >= 0 &&
+              minute < 60
+          ? TimeOfDay(hour: hour, minute: minute)
+          : const TimeOfDay(hour: 8, minute: 0),
+    );
+    if (picked != null && mounted) {
+      controller.text =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    }
+  }
+
+  String? _required(String? value, String message) =>
+      (value ?? '').trim().isEmpty ? message : null;
+  String? _coordinate(String? value, double limit) {
+    final n = double.tryParse((value ?? '').trim());
+    return n == null || !n.isFinite || n.abs() > limit
+        ? 'Enter a valid coordinate.'
+        : null;
+  }
+
+  Future<void> _save() async {
+    if (_saving || widget.store.busy) return;
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+    if (_open.text == _close.text || _days.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Select operating days and different opening and closing times.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.store.saveOutlet(
+        name: _name.text.trim(),
+        address: _address.text.trim(),
+        description: _description.text.trim(),
+        latitude: double.parse(_latitude.text.trim()),
+        longitude: double.parse(_longitude.text.trim()),
+        openingTime: _open.text,
+        closingTime: _close.text,
+        operatingDays: OutletService.validOperatingDays
+            .where(_days.contains)
+            .toList(),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Outlet details saved.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Unable to save outlet: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final enabled = !_saving && !widget.store.busy;
+        final outlet = widget.store.outlet;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.isSetup
+                          ? 'Set up your outlet'
+                          : 'Outlet Information',
+                      style: theme.headlineSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.isSetup
+                          ? 'Enter your outlet details. It will start closed.'
+                          : 'Edit your outlet information and operating hours.',
+                      style: theme.bodyMedium,
+                    ),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      controller: _name,
+                      enabled: enabled,
+                      decoration: const InputDecoration(
+                        labelText: 'Outlet name',
+                        prefixIcon: Icon(Icons.storefront_outlined),
+                      ),
+                      validator: (v) =>
+                          _required(v, 'Please enter your outlet name.'),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _address,
+                      enabled: enabled,
+                      decoration: const InputDecoration(
+                        labelText: 'Location on campus',
+                        prefixIcon: Icon(Icons.place_outlined),
+                      ),
+                      validator: (v) =>
+                          _required(v, 'Please enter your location.'),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _description,
+                      enabled: enabled,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Description (optional)',
+                        prefixIcon: Icon(Icons.info_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Outlet coordinates', style: theme.titleMedium),
+                    const Text('Enter the actual location of your outlet.'),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _latitude,
+                            enabled: enabled,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Latitude',
+                            ),
+                            validator: (v) => _coordinate(v, 90),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _longitude,
+                            enabled: enabled,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Longitude',
+                            ),
+                            validator: (v) => _coordinate(v, 180),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    Text('Operating hours', style: theme.titleMedium),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _open,
+                            readOnly: true,
+                            enabled: enabled,
+                            onTap: () => _pickTime(_open),
+                            decoration: const InputDecoration(
+                              labelText: 'Opens',
+                              prefixIcon: Icon(Icons.access_time),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _close,
+                            readOnly: true,
+                            enabled: enabled,
+                            onTap: () => _pickTime(_close),
+                            decoration: const InputDecoration(
+                              labelText: 'Closes',
+                              prefixIcon: Icon(Icons.access_time_filled),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Operating days', style: theme.titleMedium),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: OutletService.validOperatingDays
+                          .map(
+                            (day) => FilterChip(
+                              label: Text(day.substring(0, 3)),
+                              selected: _days.contains(day),
+                              onSelected: !enabled
+                                  ? null
+                                  : (selected) => setState(() {
+                                      if (selected) {
+                                        _days.add(day);
+                                      } else {
+                                        _days.remove(day);
+                                      }
+                                    }),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: enabled ? _save : null,
+                        child: Text(
+                          _saving
+                              ? 'Saving...'
+                              : widget.isSetup
+                              ? 'Save and continue'
+                              : 'Save changes',
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
+                    ),
+                    if (outlet != null && !widget.isSetup) ...[
+                      const SizedBox(height: 24),
+                      VendorMediaPicker(
+                        title: 'Outlet photo',
+                        path: outlet.imagePath,
+                        enabled: enabled,
+                        upload: widget.store.uploadOutletPhoto,
+                      ),
+                      const SizedBox(height: 12),
+                      VendorMediaPicker(
+                        title: 'Payment QR',
+                        path: outlet.paymentQrPath,
+                        enabled: enabled,
+                        upload: widget.store.uploadQr,
+                        isQr: true,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

@@ -9,6 +9,7 @@ import 'services/user_service.dart';
 import 'screens/auth/customer_login_screen.dart';
 import 'screens/admin/admin_shell.dart';
 import 'screens/customer/home_discovery_screen.dart';
+import 'screens/vendor/vendor_home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -169,12 +170,7 @@ class _UserProfileGateState extends State<UserProfileGate> {
         if (profile.canAccessVendorFeatures) {
           return _buildApp(
             appKey: '${widget.uid}:vendor',
-            home: AccessStatusScreen(
-              message:
-                  'Welcome, ${profile.name}!\n\n'
-                  'Vendor authentication is successful. '
-                  'Vendor feature integration is in progress.',
-            ),
+            home: const VendorHomeScreen(),
           );
         }
 

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/auth_service.dart';
 import 'customer_register_screen.dart';
+import '../vendor/vendor_login_screen.dart';
 
 class CustomerLoginScreen extends StatefulWidget {
   const CustomerLoginScreen({super.key, this.onRegistrationBusyChanged});
@@ -180,6 +181,25 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                       child: const Text('Register'),
                     ),
                   ],
+                ),
+
+                const SizedBox(height: 12),
+
+                TextButton(
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => VendorLoginScreen(
+                                onRegistrationBusyChanged:
+                                    widget.onRegistrationBusyChanged,
+                              ),
+                            ),
+                          );
+                        },
+                  child: const Text('Vendor Sign In / Register'),
                 ),
               ],
             ),
