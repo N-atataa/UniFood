@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/outlet_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/outlet_service.dart';
+import 'cart_screen.dart';
+import 'customer_cart.dart';
+import 'order_tracking_screen.dart';
 import 'outlet_menu_screen.dart';
 
 class HomeDiscoveryScreen extends StatefulWidget {
@@ -13,57 +16,30 @@ class HomeDiscoveryScreen extends StatefulWidget {
 }
 
 class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
-  final OutletService _outletService = OutletService();
-  final AuthService _authService = AuthService();
-
-  late final Stream<List<OutletModel>> _outletsStream;
-
-  String _selectedStatus = 'All';
-  String _searchQuery = '';
-  bool _isLoggingOut = false;
-
-  static const List<String> _statuses = ['All', 'Open', 'Closed'];
+  final _cart = CustomerCart();
+  final _outlets = OutletService().watchVisibleOutlets();
+  String _filter = 'All';
+  String _query = '';
+  bool _loggingOut = false;
 
   @override
-  void initState() {
-    super.initState();
-    _outletsStream = _outletService.watchVisibleOutlets();
-  }
-
-  List<OutletModel> _filterOutlets(List<OutletModel> outlets) {
-    final query = _searchQuery.trim().toLowerCase();
-
-    return outlets.where((outlet) {
-      final matchesStatus =
-          _selectedStatus == 'All' ||
-          (_selectedStatus == 'Open' && outlet.isOpen) ||
-          (_selectedStatus == 'Closed' && !outlet.isOpen);
-
-      final matchesSearch =
-          outlet.name.toLowerCase().contains(query) ||
-          outlet.address.toLowerCase().contains(query) ||
-          outlet.description.toLowerCase().contains(query);
-
-      return matchesStatus && matchesSearch;
-    }).toList();
+  void dispose() {
+    _cart.dispose();
+    super.dispose();
   }
 
   Future<void> _logout() async {
-    if (_isLoggingOut) return;
-
-    setState(() => _isLoggingOut = true);
-
+    if (_loggingOut) return;
+    setState(() => _loggingOut = true);
     try {
-      await _authService.logout();
+      await AuthService().logout();
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Unable to log out.')));
-    } finally {
       if (mounted) {
-        setState(() => _isLoggingOut = false);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Logout failed: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _loggingOut = false);
     }
   }
 
@@ -78,29 +54,23 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
               'UniFood',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
             ),
-            Text(
-              'UNIMAS Campus Cafeterias',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
-            ),
+            Text('UNIMAS Campus Cafeterias', style: TextStyle(fontSize: 12)),
           ],
         ),
         actions: [
-          const IconButton(
-            tooltip: 'Order tracking — integration pending',
-            icon: Icon(Icons.receipt_long_outlined),
-            onPressed: null,
-          ),
-          const IconButton(
-            tooltip: 'Cart — integration pending',
-            icon: Icon(Icons.shopping_bag_outlined),
-            onPressed: null,
-          ),
           IconButton(
-            tooltip: 'Log Out',
+            tooltip: 'Order Tracking',
+            icon: const Icon(Icons.receipt_long_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const OrderTrackingScreen()),
+            ),
+          ),
+          CustomerCartButton(cart: _cart),
+          IconButton(
+            tooltip: 'Log out',
             icon: const Icon(Icons.logout),
-            onPressed: _isLoggingOut ? null : _logout,
+            onPressed: _loggingOut ? null : _logout,
           ),
         ],
       ),
@@ -109,9 +79,8 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
-              onChanged: (value) {
-                setState(() => _searchQuery = value);
-              },
+              onChanged: (value) =>
+                  setState(() => _query = value.trim().toLowerCase()),
               decoration: InputDecoration(
                 hintText: 'Search cafeteria...',
                 prefixIcon: const Icon(Icons.search),
@@ -123,58 +92,50 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
               ),
             ),
           ),
-          SizedBox(
-            height: 44,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _statuses.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final status = _statuses[index];
-
-                return ChoiceChip(
-                  label: Text(status),
-                  selected: _selectedStatus == status,
-                  onSelected: (_) {
-                    setState(() => _selectedStatus = status);
-                  },
-                );
-              },
-            ),
+          Wrap(
+            spacing: 8,
+            children: ['All', 'Open', 'Closed']
+                .map(
+                  (filter) => ChoiceChip(
+                    label: Text(filter),
+                    selected: _filter == filter,
+                    onSelected: (_) => setState(() => _filter = filter),
+                  ),
+                )
+                .toList(),
           ),
-          const SizedBox(height: 8),
           Expanded(
             child: StreamBuilder<List<OutletModel>>(
-              stream: _outletsStream,
+              stream: _outlets,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
-                    child: Text(
-                      'Unable to load outlets: ${snapshot.error}',
-                      textAlign: TextAlign.center,
-                    ),
+                    child: Text('Unable to load outlets: ${snapshot.error}'),
                   );
                 }
-
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-
-                final outlets = _filterOutlets(snapshot.data!);
-
+                final outlets = snapshot.data!.where((outlet) {
+                  final matches =
+                      '${outlet.name} ${outlet.address} ${outlet.description}'
+                          .toLowerCase()
+                          .contains(_query);
+                  return outlet.isVisible &&
+                      matches &&
+                      (_filter == 'All' ||
+                          (_filter == 'Open' ? outlet.isOpen : !outlet.isOpen));
+                }).toList();
                 if (outlets.isEmpty) {
                   return const Center(
                     child: Text('No matching outlets found.'),
                   );
                 }
-
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: outlets.length,
                   itemBuilder: (context, index) {
                     final outlet = outlets[index];
-
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
                       shape: RoundedRectangleBorder(
@@ -185,9 +146,9 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                         leading: CircleAvatar(
                           radius: 26,
                           child: Text(
-                            outlet.name.isNotEmpty
-                                ? outlet.name[0].toUpperCase()
-                                : '?',
+                            outlet.name.isEmpty
+                                ? '?'
+                                : outlet.name.substring(0, 1).toUpperCase(),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 18,
@@ -198,29 +159,19 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                           outlet.name,
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            '${outlet.address}\n'
-                            '${outlet.openingTime} – '
-                            '${outlet.closingTime}',
-                          ),
+                        subtitle: Text(
+                          '${outlet.address}\n${outlet.openingTime} – ${outlet.closingTime}',
                         ),
                         trailing: Chip(
-                          label: Text(
-                            outlet.isOpen ? 'Open' : 'Closed',
-                            style: const TextStyle(fontSize: 12),
+                          label: Text(outlet.isOpen ? 'Open' : 'Closed'),
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                OutletMenuScreen(outlet: outlet, cart: _cart),
                           ),
                         ),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  OutletMenuScreen(outletId: outlet.outletId),
-                            ),
-                          );
-                        },
                       ),
                     );
                   },

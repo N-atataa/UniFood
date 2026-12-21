@@ -1,288 +1,338 @@
 import 'package:material_ui/material_ui.dart';
-import 'mock/order_model.dart';
-import 'mock/outlet_model.dart';
+
+import '../../models/menu_item_model.dart';
+import '../../models/outlet_model.dart';
+import '../../services/menu_service.dart';
+import '../../services/outlet_service.dart';
 import 'checkout_payment_screen.dart';
+import 'customer_cart.dart';
+import 'order_detail_screen.dart';
+
+class CustomerCartButton extends StatelessWidget {
+  const CustomerCartButton({super.key, required this.cart});
+  final CustomerCart cart;
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: cart,
+      builder: (context, _) => IconButton(
+        tooltip: 'View Cart',
+        icon: Badge(
+          label: Text('${cart.count}'),
+          isLabelVisible: cart.count > 0,
+          child: const Icon(Icons.shopping_bag_outlined),
+        ),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => CartScreen(cart: cart)),
+        ),
+      ),
+    );
+  }
+}
 
 class CartScreen extends StatefulWidget {
-  final Map<String, int> cartQuantities;
-  final void Function(String itemId, int delta) onUpdateQuantity;
-  final VoidCallback onClearCart;
-  final void Function(CustomerOrderModel newOrder) onOrderPlaced;
-
-  const CartScreen({
-    super.key,
-    required this.cartQuantities,
-    required this.onUpdateQuantity,
-    required this.onClearCart,
-    required this.onOrderPlaced,
-  });
-
+  const CartScreen({super.key, required this.cart});
+  final CustomerCart cart;
   @override
   State<CartScreen> createState() => _CartScreenState();
 }
 
 class _CartScreenState extends State<CartScreen> {
-  final Map<String, MenuItemModel> _itemsById = {
-    for (final outlet in sampleOutlets)
-      for (final item in outlet.menuItems) item.id: item,
-  };
+  late final _outletId = widget.cart.outletId;
+  late final Stream<OutletModel?>? _outlet = _outletId == null
+      ? null
+      : OutletService().watchOutletById(_outletId);
+  late final Stream<List<MenuItemModel>>? _menu = _outletId == null
+      ? null
+      : MenuService().watchMenuItemsByOutlet(_outletId);
+  bool _openingCheckout = false;
 
-  List<MapEntry<MenuItemModel, int>> get _cartEntries {
-    final entries = <MapEntry<MenuItemModel, int>>[];
-    widget.cartQuantities.forEach((itemId, qty) {
-      final item = _itemsById[itemId];
-      if (item != null && qty > 0) {
-        entries.add(MapEntry(item, qty));
+  Future<void> _checkout(
+    OutletModel? outlet,
+    int totalSen, {
+    List<String> summaryLines = const [],
+  }) async {
+    if (_openingCheckout) return;
+    setState(() => _openingCheckout = true);
+    try {
+      final orderId = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CheckoutPaymentScreen(
+            cart: widget.cart,
+            outlet: outlet,
+            totalSen: totalSen,
+            summaryLines: summaryLines,
+          ),
+        ),
+      );
+      if (orderId != null && mounted) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OrderDetailScreen(orderId: orderId),
+          ),
+        );
       }
-    });
-    return entries;
+    } finally {
+      if (mounted) setState(() => _openingCheckout = false);
+    }
   }
 
-  double get _subtotal {
-    return _cartEntries.fold(
-      0.0,
-      (sum, entry) => sum + (entry.key.price * entry.value),
+  Future<void> _clear() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear cart?'),
+        content: const Text('Remove all items from your cart?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep items'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
     );
+    if (confirmed == true && mounted) widget.cart.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    final entries = _cartEntries;
-
+    final cart = widget.cart;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Your Cart',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          if (entries.isNotEmpty)
-            TextButton(
-              onPressed: () {
-                widget.onClearCart();
-                setState(() {});
-              },
-              child: const Text('Clear'),
-            ),
-        ],
-      ),
-      body: entries.isEmpty
-          ? Center(
+      appBar: AppBar(title: const Text('My Cart')),
+      body: AnimatedBuilder(
+        animation: cart,
+        builder: (context, _) {
+          if (cart.count == 0) {
+            return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.shopping_bag_outlined, size: 56),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Your cart is empty',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text('Add items from a campus outlet to get started.'),
-                  const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.storefront_outlined),
-                    label: const Text('Browse Outlets'),
+                  const Text('Your cart is empty.'),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Continue browsing'),
                   ),
                 ],
               ),
-            )
-          : Column(
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
+            );
+          }
+          if (cart.attempt != null) {
+            final attempt = cart.attempt!;
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    cart.outletName ?? 'Your order',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '1. Cart',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Checkout is not yet confirmed. Resume the same checkout to avoid creating a duplicate order.',
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Total: ${formatSen(attempt.totalSen)}'),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _openingCheckout
+                        ? null
+                        : () => _checkout(null, attempt.totalSen),
+                    child: const Text('Resume checkout'),
+                  ),
+                ],
+              ),
+            );
+          }
+          return StreamBuilder<OutletModel?>(
+            stream: _outlet,
+            builder: (context, outletSnap) => StreamBuilder<List<MenuItemModel>>(
+              stream: _menu,
+              builder: (context, menuSnap) {
+                final outlet = outletSnap.data;
+                final byId = {
+                  for (final item in menuSnap.data ?? <MenuItemModel>[])
+                    item.menuItemId: item,
+                };
+                final ready =
+                    !outletSnap.hasError &&
+                    !menuSnap.hasError &&
+                    menuSnap.hasData &&
+                    outlet != null &&
+                    outlet.isOpenAndVisible;
+                final quantities = cart.quantities;
+                final allAvailable = quantities.keys.every(
+                  (id) => byId[id]?.isAvailable == true,
+                );
+                final total = quantities.entries.fold<int>(
+                  0,
+                  (sum, entry) =>
+                      sum + (byId[entry.key]?.priceSen ?? 0) * entry.value,
+                );
+                return Column(
+                  children: [
+                    ListTile(
+                      title: Text(
+                        cart.outletName ?? 'Your outlet',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      trailing: TextButton(
+                        onPressed: _clear,
+                        child: const Text('Clear'),
+                      ),
+                    ),
+                    if (outletSnap.hasError || menuSnap.hasError)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text(
+                          'Unable to load current outlet or menu. Checkout is disabled.',
                         ),
+                      )
+                    else if (!menuSnap.hasData ||
+                        outletSnap.connectionState == ConnectionState.waiting)
+                      const LinearProgressIndicator()
+                    else if (outlet == null || !outlet.isOpenAndVisible)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text('This outlet is currently unavailable.'),
                       ),
-                      Text(
-                        '2. Checkout & Payment',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      Text('3. Confirmation', style: TextStyle(fontSize: 12)),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      ...entries.map((entry) {
-                        final item = entry.key;
-                        final qty = entry.value;
-                        final lineTotal = item.price * qty;
-
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: quantities.entries.map((entry) {
+                          final item = byId[entry.key];
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item?.name ?? 'Item unavailable',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'RM ${item.price.toStringAsFixed(2)} each',
-                                        style: TextStyle(
-                                          color: Colors.grey.shade700,
-                                          fontSize: 13,
+                                        Text(
+                                          item == null
+                                              ? 'Price unavailable'
+                                              : formatSen(
+                                                  item.priceSen * entry.value,
+                                                ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        'RM ${lineTotal.toStringAsFixed(2)}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                    ],
+                                        if (item != null && !item.isAvailable)
+                                          const Text('Unavailable'),
+                                      ],
+                                    ),
                                   ),
+                                  IconButton(
+                                    tooltip: 'Decrease quantity',
+                                    onPressed: () => cart.decrease(entry.key),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                    ),
+                                  ),
+                                  Text('${entry.value}'),
+                                  IconButton(
+                                    tooltip: 'Increase quantity',
+                                    onPressed:
+                                        outlet != null &&
+                                            ready &&
+                                            item != null &&
+                                            item.isAvailable
+                                        ? () {
+                                            final error = cart.add(
+                                              outlet,
+                                              item,
+                                            );
+                                            if (error != null) {
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                SnackBar(content: Text(error)),
+                                              );
+                                            }
+                                          }
+                                        : null,
+                                    icon: const Icon(Icons.add_circle_outline),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!allAvailable && menuSnap.hasData)
+                              const Text(
+                                'Remove unavailable items before checkout.',
+                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Total',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
                                 ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.remove_circle_outline,
-                                      ),
-                                      onPressed: () {
-                                        widget.onUpdateQuantity(item.id, -1);
-                                        setState(() {});
-                                      },
-                                    ),
-                                    Text(
-                                      '$qty',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.add_circle_outline,
-                                      ),
-                                      onPressed: () {
-                                        widget.onUpdateQuantity(item.id, 1);
-                                        setState(() {});
-                                      },
-                                    ),
-                                  ],
+                                Text(
+                                  allAvailable
+                                      ? formatSen(total)
+                                      : 'Unavailable',
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
                               ],
                             ),
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 4),
-                      OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add More Items'),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 8,
-                        offset: const Offset(0, -2),
-                      ),
-                    ],
-                  ),
-                  child: SafeArea(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Subtotal',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              'RM ${_subtotal.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed:
+                                  ready &&
+                                      allAvailable &&
+                                      total > 0 &&
+                                      !_openingCheckout
+                                  ? () => _checkout(
+                                      outlet,
+                                      total,
+                                      summaryLines: quantities.entries.map((
+                                        entry,
+                                      ) {
+                                        final item = byId[entry.key]!;
+                                        return '${entry.value} × ${item.name} — ${formatSen(item.priceSen * entry.value)}';
+                                      }).toList(),
+                                    )
+                                  : null,
+                              child: const Text('Proceed to Checkout'),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: () async {
-                              final completed = await Navigator.push<bool>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => CheckoutPaymentScreen(
-                                    cartEntries: entries,
-                                    subtotal: _subtotal,
-                                    onOrderConfirmed: (order) {
-                                      widget.onOrderPlaced(order);
-                                      widget.onClearCart();
-                                    },
-                                  ),
-                                ),
-                              );
-                              if (!context.mounted) return;
-                              if (completed == true) {
-                                Navigator.of(context).pop(true);
-                              } else {
-                                setState(() {});
-                              }
-                            },
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 12),
-                              child: Text(
-                                'Proceed to Checkout',
-                                style: TextStyle(fontSize: 16),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
+          );
+        },
+      ),
     );
   }
 }
