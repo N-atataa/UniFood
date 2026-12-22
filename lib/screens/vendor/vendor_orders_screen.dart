@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 
 import 'vendor_models.dart';
 import 'vendor_store.dart';
@@ -89,7 +89,7 @@ class _VendorOrdersScreenState extends State<VendorOrdersScreen>
               labelStyle: textTheme.titleMedium,
               tabs: [
                 Tab(text: 'Active (${active.length})'),
-                Tab(text: 'Completed (${done.length})'),
+                Tab(text: 'History (${done.length})'),
               ],
             ),
             Expanded(
@@ -97,7 +97,7 @@ class _VendorOrdersScreenState extends State<VendorOrdersScreen>
                 controller: _tabs,
                 children: [
                   _list(active, 'No active orders right now.'),
-                  _list(done, 'No completed orders yet.'),
+                  _list(done, 'No past orders yet.'),
                 ],
               ),
             ),

@@ -24,23 +24,19 @@ class AccountButton extends StatelessWidget {
     onPressed: !enabled
         ? null
         : () async {
-            final guide = await Navigator.push<bool>(
+            await Navigator.push<void>(
               context,
-              MaterialPageRoute(
-                builder: (_) => _AccountProfile(
-                  guideAvailable: onGuide != null,
-                  setup: setup,
-                ),
-              ),
+              MaterialPageRoute(builder: (_) => _AccountProfile(setup: setup)),
             );
-            if (guide == true && context.mounted) onGuide?.call();
           },
   );
 }
 
 class _AccountProfile extends StatefulWidget {
-  const _AccountProfile({required this.guideAvailable, required this.setup});
-  final bool guideAvailable, setup;
+  const _AccountProfile({required this.setup});
+
+  final bool setup;
+
   @override
   State<_AccountProfile> createState() => _AccountProfileState();
 }
@@ -90,13 +86,20 @@ class _AccountProfileState extends State<_AccountProfile> {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return '?';
     if (parts.length == 1) return parts.first.characters.first.toUpperCase();
-    return '${parts.first.characters.first}${parts.last.characters.first}'.toUpperCase();
+    return '${parts.first.characters.first}${parts.last.characters.first}'
+        .toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Row(children:[UniFoodLogo(), SizedBox(width:8), Flexible(child:Text('Account profile'))])),
+      appBar: AppBar(
+        centerTitle: false,
+        title: const Text('Account Profile'),
+        actions: const [
+          Padding(padding: EdgeInsets.only(right: 16), child: UniFoodLogo()),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -119,95 +122,99 @@ class _AccountProfileState extends State<_AccountProfile> {
                     if (user == null) {
                       return const Text('No account details available.');
                     }
-                    return Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
-                      Text(user.isAdmin ? 'Admin Profile' : user.isVendor ? 'Vendor Profile' : 'Customer Profile',style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height:16),
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: const Color(0xFFE8F4EC),
-                      foregroundColor: UfColors.navy,
-                      child: Text(
-                        _initials(user.name),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 17,
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 28,
+                              backgroundColor: const Color(0xFFE8F4EC),
+                              foregroundColor: UfColors.navy,
+                              child: Text(
+                                _initials(user.name),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 17,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    user.name,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      UfStatusPill(
+                                        label: user.isAdmin
+                                            ? 'Administrator'
+                                            : user.isVendor
+                                            ? 'Vendor'
+                                            : user.isCustomer
+                                            ? 'Customer'
+                                            : user.role,
+                                        tone: user.isAdmin
+                                            ? UfTone.admin
+                                            : user.isVendor
+                                            ? UfTone.positive
+                                            : user.isCustomer
+                                            ? UfTone.info
+                                            : UfTone.neutral,
+                                      ),
+                                      UfStatusPill(
+                                        label: user.isActive
+                                            ? 'Active'
+                                            : user.isSuspended
+                                            ? 'Suspended'
+                                            : user.accountStatus,
+                                        tone: user.isActive
+                                            ? UfTone.positive
+                                            : user.isSuspended
+                                            ? UfTone.negative
+                                            : UfTone.neutral,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            user.name,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                        const SizedBox(height: 28),
+                        const Text(
+                          'ACCOUNT DETAILS',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.7,
+                            color: Color(0xFF64726B),
                           ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              _ProfilePill(
-                                label: user.role.toUpperCase(),
-                                bg: const Color(0xFFE8F4EC),
-                                fg: UfColors.navy,
-                              ),
-                              _ProfilePill(
-                                label: user.accountStatus,
-                                bg: user.isActive
-                                    ? const Color(0xFFF2F5F3)
-                                    : const Color(0xFFFDECEC),
-                                fg: user.isActive
-                                    ? const Color(0xFF3E4C46)
-                                    : const Color(0xFF9B2C2C),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                const Text(
-                  'ACCOUNT DETAILS',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.7,
-                    color: Color(0xFF64726B),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _ProfileRow(label: 'Email', value: user.email),
-                _ProfileRow(label: 'Phone', value: user.phoneNo),
-                _ProfileRow(label: 'Role', value: user.role),
-                _ProfileRow(label: 'Status', value: user.accountStatus),
-                _ProfileRow(
-                  label: 'User ID',
-                  value: user.uid,
-                  monospace: true,
-                ),
-
-                    ]);
+                        ),
+                        const SizedBox(height: 6),
+                        _ProfileRow(label: 'Email', value: user.email),
+                        _ProfileRow(label: 'Phone', value: user.phoneNo),
+                        _ProfileRow(label: 'Role', value: user.role),
+                        _ProfileRow(label: 'Status', value: user.accountStatus),
+                        _ProfileRow(
+                          label: 'User ID',
+                          value: user.uid,
+                          monospace: true,
+                        ),
+                      ],
+                    );
                   },
                 ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: widget.guideAvailable && !_busy
-                      ? () => Navigator.pop(context, true)
-                      : null,
-                  icon: const Icon(Icons.help_outline),
-                  label: const Text('Quick Guide'),
-                ),
-                if (widget.setup)
-                  const Text('Quick Guide is available after outlet setup.'),
               ],
             ),
           ),
@@ -218,41 +225,14 @@ class _AccountProfileState extends State<_AccountProfile> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF9B2C2C), side:const BorderSide(color:Color(0xFFE5B8B8))),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: UfColors.destructiveAction,
+              side: const BorderSide(color: UfColors.destructiveBorder),
+            ),
             onPressed: _busy ? null : _logout,
             icon: const Icon(Icons.logout),
             label: Text(_busy ? 'Logging out…' : 'Log Out'),
           ),
-        ),
-      ),
-    );
-  }
-}
-class _ProfilePill extends StatelessWidget {
-  const _ProfilePill({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
-
-  final String label;
-  final Color bg;
-  final Color fg;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: fg,
         ),
       ),
     );

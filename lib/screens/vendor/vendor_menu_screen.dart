@@ -63,9 +63,19 @@ class VendorMenuScreen extends StatelessWidget {
             final item = items[index - 1];
             return Card(
               // Unavailable items are greyed out, as in the Figma design.
-              color: item.available ? null : const Color(0xFFEDEDED),
+              color: item.available
+                  ? Theme.of(context).colorScheme.surface
+                  : UfColors.disabledBg,
               margin: const EdgeInsets.only(bottom: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) =>
@@ -74,8 +84,8 @@ class VendorMenuScreen extends StatelessWidget {
                 ),
                 leading: MediaThumbnail(
                   path: item.imagePath,
-                  width: 48,
-                  height: 48,
+                  width: 56,
+                  height: 56,
                   fallbackIcon: categoryIcon(item.category),
                 ),
                 title: Text(item.name, style: textTheme.titleMedium),

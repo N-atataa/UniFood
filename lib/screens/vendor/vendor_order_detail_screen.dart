@@ -67,7 +67,10 @@ class VendorOrderDetailScreen extends StatelessWidget {
             // Destructive actions are red so they are not confused with
             // the normal navy confirm button.
             style: destructive
-                ? FilledButton.styleFrom(backgroundColor: UfColors.negativeText)
+                ? FilledButton.styleFrom(
+                    backgroundColor: UfColors.destructiveAction,
+                    foregroundColor: Colors.white,
+                  )
                 : null,
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Confirm'),
@@ -139,7 +142,23 @@ class VendorOrderDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
 
-                  SelectableText('Order ID: ${order.id}'),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 12),
+                    title: Text(
+                      'Technical details',
+                      style: textTheme.bodySmall,
+                    ),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: SelectableText(
+                          'Order ID: ${order.id}',
+                          style: textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   // Order Details
                   Card(
@@ -209,6 +228,12 @@ class VendorOrderDetailScreen extends StatelessWidget {
                             OutlinedButton.icon(
                               icon: const Icon(Icons.qr_code_scanner),
                               label: const Text('Verify QR payment'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: UfColors.positiveAction,
+                                side: const BorderSide(
+                                  color: UfColors.positiveAction,
+                                ),
+                              ),
                               onPressed: store.busy
                                   ? null
                                   : () async {
@@ -230,6 +255,9 @@ class VendorOrderDetailScreen extends StatelessWidget {
                             TextButton.icon(
                               icon: const Icon(Icons.cancel_outlined),
                               label: const Text('Reject QR payment'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: UfColors.destructiveAction,
+                              ),
                               onPressed: store.busy
                                   ? null
                                   : () async {
@@ -248,11 +276,15 @@ class VendorOrderDetailScreen extends StatelessWidget {
                                       }
                                     },
                             ),
-                          ] else if (isQr && !order.paymentVerified)
+                          ] else if (order.status.isActive &&
+                              isQr &&
+                              !order.paymentVerified)
                             const Text(
                               'Waiting for the customer to submit payment.',
                             )
-                          else if (!isQr && !order.paymentVerified)
+                          else if (order.status.isActive &&
+                              !isQr &&
+                              !order.paymentVerified)
                             const Text(
                               'Record cash when the order is ready and the customer collects it.',
                             ),

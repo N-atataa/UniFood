@@ -137,7 +137,7 @@ class _VendorRegisterScreenState extends State<VendorRegisterScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Theme(
-      data: buildVendorTheme(),
+      data: buildVendorTheme(scaffoldBackground: UfColors.background),
       child: Scaffold(
         backgroundColor: UfColors.navy,
         appBar: AppBar(

@@ -4,8 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 OverlayEntry? _activeNotification;
 Timer? _dismissTimer;
+Object? _notificationOwner;
+
+void dismissOwnedTopNotification(Object owner) {
+  if (identical(_notificationOwner, owner)) _dismissNotification();
+}
 
 void _dismissNotification() {
+  _notificationOwner = null;
   _dismissTimer?.cancel();
   _dismissTimer = null;
 
@@ -20,6 +26,7 @@ void showTopNotification(
   BuildContext context,
   String message, {
   bool isError = false,
+  Object? owner,
 }) {
   if (!context.mounted) return;
 
@@ -75,6 +82,7 @@ void showTopNotification(
     ),
   );
 
+  _notificationOwner = owner;
   _activeNotification = entry;
   overlay.insert(entry);
 

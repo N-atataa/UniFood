@@ -28,27 +28,52 @@ class VendorOutletScreen extends StatefulWidget {
 class _VendorOutletScreenState extends State<VendorOutletScreen> {
   @override
   Widget build(BuildContext context) {
-    if (widget.isSetup) return _OutletForm(store: widget.store, isSetup: true);
+    if (widget.isSetup) {
+      return _OutletForm(store: widget.store, isSetup: true);
+    }
+
     final outlet = widget.store.outlet;
-    if (outlet == null) return const Center(child: Text('Outlet unavailable.'));
+    if (outlet == null) {
+      return const Center(child: Text('Outlet unavailable.'));
+    }
+
     final point = LatLng(outlet.latitude, outlet.longitude);
     final theme = Theme.of(context).textTheme;
+
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       children: [
         Text('Outlet profile', style: theme.headlineSmall),
-        VendorMediaPicker(title:'Outlet photo', path:outlet.imagePath, enabled:false, readOnly:true),
+        const SizedBox(height: 12),
+
+        VendorMediaPicker(
+          title: 'Outlet photo',
+          path: outlet.imagePath,
+          enabled: false,
+          readOnly: true,
+        ),
+        const SizedBox(height: 12),
+
         Card(
+          color: Colors.white,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Outlet information', style:theme.titleMedium),
+                Text('Outlet information', style: theme.titleMedium),
+                const SizedBox(height: 8),
                 Text(outlet.name, style: theme.titleMedium),
                 if (outlet.description.isNotEmpty) Text(outlet.description),
-                const Divider(),
-                Text('Address and location', style:theme.titleMedium),
+
+                const Divider(height: 32),
+
+                Text('Address and location', style: theme.titleMedium),
+                const SizedBox(height: 8),
                 Text(outlet.address),
                 if (isOutletMapPoint(point))
                   OutletLocationPreview(point: point),
@@ -56,12 +81,24 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
                 Text(
                   'Coordinates: ${outlet.location.latitude}, ${outlet.location.longitude}',
                 ),
-                const Divider(),
-                Text('Operating hours and days', style:theme.titleMedium),
+
+                const Divider(height: 32),
+
+                Text('Operating hours and days', style: theme.titleMedium),
+                const SizedBox(height: 8),
                 Text(formatHours(outlet.openingTime, outlet.closingTime)),
                 Text(outlet.operatingDays.join(', ')),
                 const SizedBox(height: 12),
-                VendorMediaPicker(title:'Payment QR code',path:outlet.paymentQrPath,isQr:true,enabled:false,readOnly:true),
+
+                VendorMediaPicker(
+                  title: 'Payment QR code',
+                  path: outlet.paymentQrPath,
+                  isQr: true,
+                  enabled: false,
+                  readOnly: true,
+                ),
+                const SizedBox(height: 12),
+
                 FilledButton.icon(
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Edit outlet profile'),
@@ -275,7 +312,7 @@ class _OutletFormState extends State<_OutletForm> {
         final enabled = !_saving && !widget.store.busy;
         final outlet = widget.store.outlet;
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
@@ -289,7 +326,8 @@ class _OutletFormState extends State<_OutletForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (outlet != null && !widget.isSetup) VendorMediaPicker(
+                    if (outlet != null && !widget.isSetup)
+                      VendorMediaPicker(
                         title: 'Outlet photo',
                         path: outlet.imagePath,
                         enabled: enabled,
@@ -331,6 +369,7 @@ class _OutletFormState extends State<_OutletForm> {
                     ),
                     const SizedBox(height: 16),
                     Text('Address and location', style: theme.titleMedium),
+                    const SizedBox(height: 8),
                     TextFormField(
                       controller: _address,
                       enabled: enabled,
@@ -412,7 +451,8 @@ class _OutletFormState extends State<_OutletForm> {
                           .toList(),
                     ),
                     const SizedBox(height: 24),
-                    if (outlet != null && !widget.isSetup) VendorMediaPicker(
+                    if (outlet != null && !widget.isSetup)
+                      VendorMediaPicker(
                         title: 'Payment QR code',
                         path: outlet.paymentQrPath,
                         enabled: enabled,

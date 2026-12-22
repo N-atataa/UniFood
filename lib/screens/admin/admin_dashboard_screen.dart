@@ -43,8 +43,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leadingWidth: 76,
+        titleSpacing: 8,
         leading: const Padding(
-          padding: EdgeInsets.all(8),
+          padding: EdgeInsets.only(left: 16),
           child: UniFoodLogo(),
         ),
         title: const Text('Admin Dashboard'),
@@ -149,13 +151,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const SizedBox(height: 24),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Pending Vendor Approvals (${pendingVendors.length})',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                          Expanded(
+                            child: Text(
+                              'Pending Vendor Approvals (${pendingVendors.length})',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           TextButton(
                             onPressed: widget.onGoToAccounts,
                             child: const Text('All Accounts'),

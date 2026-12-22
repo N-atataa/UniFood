@@ -15,7 +15,11 @@ import 'order_tracking_screen.dart';
 import 'checkout_progress.dart';
 
 class OrderDetailScreen extends StatefulWidget {
-  const OrderDetailScreen({super.key, required this.orderId, this.fromCheckout = false});
+  const OrderDetailScreen({
+    super.key,
+    required this.orderId,
+    this.fromCheckout = false,
+  });
   final bool fromCheckout;
   final String orderId;
   @override
@@ -23,11 +27,66 @@ class OrderDetailScreen extends StatefulWidget {
 }
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  bool _cancelling = false;
+
+  Future<void> _cancel(OrderModel order) async {
+    if (_cancelling) return;
+    setState(() => _cancelling = true);
+    try {
+      final qr = order.payment.isQr;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Cancel this order?'),
+          content: Text(
+            qr
+                ? 'Only cancel if you have not transferred money. Cancellation cannot refund a transfer.'
+                : 'Your order will not be prepared. This cannot be undone.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Keep order'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialog).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(
+                qr
+                    ? 'I have not transferred money. Cancel order'
+                    : 'Cancel order',
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await OrderService().cancelOrder(order.orderId, confirmedNoTransfer: qr);
+      if (mounted) showTopNotification(context, 'Order cancelled.');
+    } catch (error) {
+      if (mounted) {
+        showTopNotification(
+          context,
+          'Unable to cancel order: $error',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
   late final _orderStream = OrderService().watchOrderById(widget.orderId);
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.fromCheckout ? 'Order confirmation' : 'Order Details')),
+    appBar: AppBar(
+      title: Text(
+        widget.fromCheckout ? 'Checkout & Confirmation' : 'Order Details',
+      ),
+    ),
     body: StreamBuilder<OrderModel?>(
       stream: _orderStream,
       builder: (context, snapshot) {
@@ -46,12 +105,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           'collected',
         ];
         final stage = statuses.indexOf(order.status);
+
+        final confirmationHeading = order.payment.isCash
+            ? 'Order Placed'
+            : order.payment.isVerified
+            ? 'Order Confirmed'
+            : order.payment.isAwaitingVerification
+            ? 'Payment Submitted'
+            : order.payment.isRejected
+            ? 'Review Your Payment'
+            : 'Complete Your QR Payment';
+
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (widget.fromCheckout) ...[
-              const CheckoutProgress(CheckoutStage.confirmation),
-              Text('Order placed', style: Theme.of(context).textTheme.headlineSmall),
+            if (widget.fromCheckout && !order.isCancelled) ...[
+              CheckoutProgress(
+                order.payment.isCash || order.payment.isVerified
+                    ? CheckoutStage.confirmation
+                    : CheckoutStage.payment,
+              ),
+              Text(
+                confirmationHeading,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
               const SizedBox(height: 8),
             ],
             Card(
@@ -67,22 +144,54 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
+                      'Order Reference',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
                       orderDisplayReference(order.orderId),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    SelectableText(
-                      'Order ID: ${order.orderId}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      title: Text(
+                        'Technical details',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: SelectableText(
+                            'Order ID: ${order.orderId}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
                     ),
-                    if (widget.fromCheckout) ...[
+                    if (widget.fromCheckout && !order.isCancelled) ...[
                       Text('Total: ${order.formattedTotal}'),
 
-                      if (order.payment.isQr && (order.payment.isPending || order.payment.isRejected))
-                        const Text('Your order exists. Review the QR payment instructions below; do not place another order.'),
+                      if (order.payment.isQr &&
+                          (order.payment.isPending || order.payment.isRejected))
+                        const Text(
+                          'Your order has been created. Follow the payment instructions below. Do not place another order.',
+                        ),
                     ],
                     const SizedBox(height: 8),
-                    CustomerStatusBadge(status: order.payment.status, payment: true, cash: order.payment.isCash),
-                    if (order.payment.isCash || order.payment.isVerified) ...[
+                    if (order.isCancelled)
+                      const CustomerStatusBadge(
+                        status: 'cancelled',
+                        payment: false,
+                      )
+                    else
+                      CustomerStatusBadge(
+                        status: order.payment.status,
+                        payment: true,
+                        cash: order.payment.isCash,
+                      ),
+                    if (!order.isCancelled &&
+                        (order.payment.isCash || order.payment.isVerified)) ...[
                       const SizedBox(height: 10),
                       const Text('Track your order'),
                       Text(
@@ -95,7 +204,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           leading: Icon(
-                            entry.key == stage ? Icons.radio_button_checked : entry.key < stage
+                            entry.key == stage
+                                ? Icons.radio_button_checked
+                                : entry.key < stage
                                 ? Icons.check_circle
                                 : Icons.radio_button_unchecked,
                             color: entry.key <= stage
@@ -103,19 +214,34 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 : null,
                           ),
                           title: Text(orderStatusLabel(entry.value)),
-                          subtitle: Text(entry.key == stage ? 'Current stage' : entry.key < stage ? 'Completed' : 'Upcoming'),
+                          subtitle: Text(
+                            entry.key == stage
+                                ? 'Current stage'
+                                : entry.key < stage
+                                ? 'Completed'
+                                : 'Upcoming',
+                          ),
                         ),
                       ),
                     ] else if (order.payment.isAwaitingVerification) ...[
                       const SizedBox(height: 12),
                       const Text(
-                        'Awaiting vendor verification. Do not pay again.',
+                        'Your payment submission is awaiting vendor verification. Do not make another payment.',
                       ),
                     ],
                   ],
                 ),
               ),
             ),
+            if (order.canCancel)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: _cancelling ? null : () => _cancel(order),
+                icon: const Icon(Icons.cancel_outlined),
+                label: Text(_cancelling ? 'Cancelling...' : 'Cancel Order'),
+              ),
             if (order.isReceived &&
                 order.payment.isQr &&
                 (order.payment.isPending || order.payment.isRejected))
@@ -166,10 +292,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     Text(
                       'Payment Method: ${order.payment.isQr ? 'QR' : 'Cash on Pickup'}',
                     ),
-                    Text(paymentStatusLabel(order.payment.status)),
+                    if (order.isCancelled)
+                      const Text('No payment due.')
+                    else
+                      Text(paymentStatusLabel(order.payment.status)),
                     if (order.payment.transactionReference?.isNotEmpty == true)
                       Text('Reference: ${order.payment.transactionReference}'),
-                    if (order.payment.isCash && !order.payment.isVerified)
+                    if (!order.isCancelled &&
+                        order.payment.isCash &&
+                        !order.payment.isVerified)
                       const Text(
                         'Pay at the outlet when collecting your order.',
                       ),
@@ -367,10 +498,13 @@ class _QrPaymentPanelState extends State<_QrPaymentPanel> {
                             const Text('Unable to display the outlet QR.'),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => _enlargeQr(bytes),
-                      child: const Text('Enlarge QR code'),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tap QR code to enlarge',
+                      style: Theme.of(context).textTheme.bodySmall,
+                      textAlign: TextAlign.center,
                     ),
+                    const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: _saving ? null : () => _saveQr(bytes),
                       icon: const Icon(Icons.save_alt),

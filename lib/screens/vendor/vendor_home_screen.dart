@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account_profile.dart';
 import '../../widgets/role_tutorial.dart';
+import '../../widgets/top_notification.dart';
 
 import 'vendor_dashboard_screen.dart';
 import 'vendor_theme.dart';
@@ -68,7 +69,11 @@ class _VendorHomeScreenState extends State<VendorHomeScreen>
     setState(() => _index = tab);
   }
 
-  final _store = VendorStore();
+  late final _store = VendorStore(
+    onOrderNotice: (message) {
+      if (mounted) showTopNotification(context, message, owner: this);
+    },
+  );
   int _index = 0;
 
   static const _titles = ['Dashboard', 'Menu', 'Orders', 'Outlet'];
@@ -81,6 +86,7 @@ class _VendorHomeScreenState extends State<VendorHomeScreen>
 
   @override
   void dispose() {
+    dismissOwnedTopNotification(this);
     _store.dispose();
     super.dispose();
   }
@@ -97,8 +103,10 @@ class _VendorHomeScreenState extends State<VendorHomeScreen>
           if (ready && hasOutlet) tutorialReady();
           return Scaffold(
             appBar: AppBar(
+              leadingWidth: 76,
+              titleSpacing: 8,
               leading: const Padding(
-                padding: EdgeInsets.all(8),
+                padding: EdgeInsets.only(left: 16),
                 child: UniFoodLogo(),
               ),
               title: Text(

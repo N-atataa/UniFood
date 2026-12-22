@@ -4,6 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/order_model.dart';
 import 'user_service.dart';
 
+typedef OrderSnapshot = ({
+  List<OrderModel> orders,
+  bool fromCache,
+  bool pendingWrites,
+});
+
 class OrderService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -313,6 +319,31 @@ class OrderService {
   // INDIVIDUAL ORDER RETRIEVAL
   // ==========================================
 
+  Future<void> cancelOrder(
+    String orderId, {
+    required bool confirmedNoTransfer,
+  }) async {
+    final uid = await _requireCustomerAccess();
+    final ref = _orders.doc(orderId);
+    await _firestore.runTransaction<void>((transaction) async {
+      final snapshot = await transaction.get(ref);
+      final data = snapshot.data();
+      if (_auth.currentUser?.uid != uid ||
+          data == null ||
+          data['customer_ID'] != uid) {
+        throw StateError('This order is unavailable for cancellation.');
+      }
+      final order = OrderModel.fromMap(snapshot.id, data);
+      if (!order.canCancel || (order.payment.isQr && !confirmedNoTransfer)) {
+        throw StateError('This order can no longer be cancelled.');
+      }
+      transaction.update(ref, {
+        'status': 'cancelled',
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
   Future<OrderModel?> getOrderById(String orderId) async {
     final doc = await _orders
         .doc(orderId)
@@ -380,10 +411,12 @@ class OrderService {
     return _mapOrders(snapshot);
   }
 
-  Stream<List<OrderModel>> watchMyCustomerOrders() async* {
-    final customerId = await _requireCustomerAccess();
+  Stream<List<OrderModel>> watchMyCustomerOrders() =>
+      watchMyCustomerOrderSnapshots().map((snapshot) => snapshot.orders);
 
-    yield* _customerOrders(customerId).snapshots().map(_mapOrders);
+  Stream<OrderSnapshot> watchMyCustomerOrderSnapshots() async* {
+    final uid = await _requireCustomerAccess();
+    yield* _watchOrderSnapshots(_customerOrders(uid));
   }
 
   // ==========================================
@@ -399,11 +432,25 @@ class OrderService {
     return _mapOrders(snapshot);
   }
 
-  Stream<List<OrderModel>> watchMyVendorOrders() async* {
-    final vendorId = await _requireVendorAccess();
+  Stream<List<OrderModel>> watchMyVendorOrders() =>
+      watchMyVendorOrderSnapshots().map((snapshot) => snapshot.orders);
 
-    yield* _vendorOrders(vendorId).snapshots().map(_mapOrders);
+  Stream<OrderSnapshot> watchMyVendorOrderSnapshots() async* {
+    final vendorId = await _requireVendorAccess();
+    yield* _watchOrderSnapshots(_vendorOrders(vendorId));
   }
+
+  Stream<OrderSnapshot> _watchOrderSnapshots(
+    Query<Map<String, dynamic>> query,
+  ) => query
+      .snapshots(includeMetadataChanges: true)
+      .map(
+        (snapshot) => (
+          orders: _mapOrders(snapshot),
+          fromCache: snapshot.metadata.isFromCache,
+          pendingWrites: snapshot.metadata.hasPendingWrites,
+        ),
+      );
 
   // ==========================================
   // ORDER STATUS MANAGEMENT

@@ -1,3 +1,11 @@
+import 'dart:async';
+
+import '../../services/auth_service.dart';
+import '../../services/order_service.dart';
+import '../../models/order_model.dart';
+import '../../widgets/top_notification.dart';
+import 'customer_order_notices.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:latlong2/latlong.dart';
@@ -81,6 +89,41 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen>
     setState(() => _tab = tab);
   }
 
+  StreamSubscription<OrderSnapshot>? _orderSub;
+  var _orderSnapshot = const AsyncSnapshot<List<OrderModel>>.waiting();
+
+  @override
+  void initState() {
+    super.initState();
+    final auth = AuthService();
+    final uid = auth.currentUserId;
+    if (uid == null) return;
+    final notices = CustomerOrderNotices(uid);
+    _orderSub = OrderService().watchMyCustomerOrderSnapshots().listen(
+      (snapshot) {
+        if (!mounted || auth.currentUserId != uid) return;
+        final message = notices.observe(snapshot);
+        setState(
+          () => _orderSnapshot = AsyncSnapshot.withData(
+            ConnectionState.active,
+            snapshot.orders,
+          ),
+        );
+        if (message != null) showTopNotification(context, message, owner: this);
+      },
+      onError: (Object error) {
+        if (!mounted || auth.currentUserId != uid) return;
+        notices.reset();
+        setState(
+          () => _orderSnapshot = AsyncSnapshot.withError(
+            ConnectionState.active,
+            error,
+          ),
+        );
+      },
+    );
+  }
+
   final _cart = CustomerCart();
   final _outlets = OutletService().watchVisibleOutlets();
   int _tab = 0;
@@ -91,6 +134,8 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen>
 
   @override
   void dispose() {
+    unawaited(_orderSub?.cancel());
+    dismissOwnedTopNotification(this);
     _cart.dispose();
     super.dispose();
   }
@@ -108,14 +153,15 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen>
   Widget build(BuildContext context) {
     final isFood = _tab == 0;
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FA),
+      backgroundColor: UfColors.pageBackground,
       appBar: AppBar(
-        title: Row(
-          children: [
-            if (_tab != 2) ...[const UniFoodLogo(), const SizedBox(width: 8)],
-            Expanded(child: Text(_tab == 2 ? 'Your Orders' : 'UniFood')),
-          ],
+        leadingWidth: 76,
+        titleSpacing: 8,
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 16),
+          child: UniFoodLogo(),
         ),
+        title: Text(_tab == 2 ? 'Your Orders' : 'UniFood'),
         actions: [
           IconButton(
             tooltip: 'Help: Quick Guide',
@@ -127,7 +173,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen>
         ],
       ),
       body: _tab == 2
-          ? const OrderTrackingScreen(embedded: true)
+          ? OrderTrackingScreen(embedded: true, snapshot: _orderSnapshot)
           : Column(
               children: [
                 Padding(
@@ -260,29 +306,32 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen>
                         );
                       }
 
+                      String? distanceTo(OutletModel outlet) =>
+                          location != null && hasMappableLocation(outlet)
+                          ? formatDistance(
+                              location,
+                              LatLng(outlet.latitude, outlet.longitude),
+                            )
+                          : null;
+                      if (isFood) {
+                        return _DiscoverMenus(
+                          outlets: outlets,
+                          query: _query,
+                          onOpen: _openOutlet,
+                          distanceTo: distanceTo,
+                        );
+                      }
                       return ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                         itemCount: outlets.length,
                         itemBuilder: (context, index) {
                           final outlet = outlets[index];
-                          final distance =
-                              location != null && hasMappableLocation(outlet)
-                              ? 'Straight-line: ${formatDistance(location, LatLng(outlet.latitude, outlet.longitude))}'
-                              : null;
-                          return isFood
-                              ? _FoodGroup(
-                                  key: ValueKey('food-${outlet.outletId}'),
-                                  outlet: outlet,
-                                  distance: distance,
-                                  query: _query,
-                                  onOpen: () => _openOutlet(outlet),
-                                )
-                              : _OutletCard(
-                                  key: ValueKey(outlet.outletId),
-                                  outlet: outlet,
-                                  distance: distance,
-                                  onOpen: () => _openOutlet(outlet),
-                                );
+                          return _OutletCard(
+                            key: ValueKey(outlet.outletId),
+                            outlet: outlet,
+                            distance: distanceTo(outlet),
+                            onOpen: () => _openOutlet(outlet),
+                          );
                         },
                       );
                     },
@@ -381,144 +430,263 @@ class _OutletCard extends StatelessWidget {
   );
 }
 
-/// Subscribes only to menus of currently visible outlets. Food cards lead
-/// to the existing outlet menu, where cart restrictions remain enforced.
-class _FoodGroup extends StatefulWidget {
-  const _FoodGroup({
-    super.key,
-    required this.outlet,
-    this.distance,
+class _DiscoverMenus extends StatefulWidget {
+  const _DiscoverMenus({
+    required this.outlets,
     required this.query,
     required this.onOpen,
+    required this.distanceTo,
   });
-  final String? distance;
-  final OutletModel outlet;
+  final List<OutletModel> outlets;
   final String query;
-  final VoidCallback onOpen;
-
+  final ValueChanged<OutletModel> onOpen;
+  final String? Function(OutletModel) distanceTo;
   @override
-  State<_FoodGroup> createState() => _FoodGroupState();
+  State<_DiscoverMenus> createState() => _DiscoverMenusState();
 }
 
-class _FoodGroupState extends State<_FoodGroup> {
-  late final _menu = MenuService().watchMenuItemsByOutlet(
-    widget.outlet.outletId,
-  );
+class _DiscoverMenusState extends State<_DiscoverMenus> {
+  final _menus = <String, List<MenuItemModel>>{};
+  final _subscriptions = <String, StreamSubscription<List<MenuItemModel>>>{};
+  final _errors = <String>{};
+  String? _category;
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<MenuItemModel>>(
-    stream: _menu,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return _OutletCard(
-          outlet: widget.outlet,
-          onOpen: widget.onOpen,
-          distance: widget.distance,
-        );
-      }
-      if (!snapshot.hasData) {
-        return const Padding(
-          padding: EdgeInsets.all(12),
-          child: Center(child: CircularProgressIndicator()),
-        );
-      }
-      final outlet = widget.outlet;
-      final matches = snapshot.data!
-          .where(
-            (item) =>
-                '${item.name} ${item.description} ${item.category} ${outlet.name} ${outlet.address}'
-                    .toLowerCase()
-                    .contains(widget.query),
-          )
-          .toList();
-      final items = widget.query.isEmpty
-          ? matches.where((item) => item.isAvailable).take(3)
-          : matches;
-      if (items.isEmpty) {
-        if (widget.query.isNotEmpty &&
-            !'${outlet.name} ${outlet.address}'.toLowerCase().contains(
-              widget.query,
-            )) {
-          return Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text('No matching food at ${outlet.name}.'),
-          );
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_DiscoverMenus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final ids = widget.outlets.map((o) => o.outletId).toSet();
+    for (final id in _subscriptions.keys.toList()) {
+      if (ids.contains(id)) continue;
+      unawaited(_subscriptions.remove(id)!.cancel());
+      _menus.remove(id);
+      _errors.remove(id);
+    }
+    for (final id in ids) {
+      _subscriptions.putIfAbsent(
+        id,
+        () => MenuService()
+            .watchMenuItemsByOutlet(id)
+            .listen(
+              (items) {
+                if (mounted) {
+                  setState(() {
+                    _menus[id] = items;
+                    _errors.remove(id);
+                  });
+                }
+              },
+              onError: (Object error) {
+                if (mounted) {
+                  setState(() {
+                    _menus.remove(id);
+                    _errors.add(id);
+                  });
+                }
+              },
+            ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final sub in _subscriptions.values) {
+      unawaited(sub.cancel());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = <String, String>{};
+    for (final items in _menus.values) {
+      for (final item in items) {
+        final label = item.category.trim();
+        if (label.isNotEmpty) {
+          labels.putIfAbsent(label.toLowerCase(), () => label);
         }
-        return _OutletCard(
-          outlet: outlet,
-          onOpen: widget.onOpen,
-          distance: widget.distance,
+      }
+    }
+    final categories = labels.keys.toList()..sort();
+    final selected = labels.containsKey(_category) ? _category : null;
+    final groups = <Widget>[];
+    for (final outlet in widget.outlets) {
+      final menu = _menus[outlet.outletId];
+      if (menu == null) continue;
+      final preview = discoverMenuItems(
+        menu,
+        category: selected,
+        query: widget.query,
+        outletText: '${outlet.name} ${outlet.address}',
+      );
+      if (preview.isNotEmpty) {
+        groups.add(
+          _FoodGroup(
+            outlet: outlet,
+            items: preview,
+            distance: widget.distanceTo(outlet),
+            onOpen: () => widget.onOpen(outlet),
+          ),
+        );
+      } else if (selected == null &&
+          '${outlet.name} ${outlet.address}'.toLowerCase().contains(
+            widget.query,
+          )) {
+        groups.add(
+          _OutletCard(
+            outlet: outlet,
+            distance: widget.distanceTo(outlet),
+            onOpen: () => widget.onOpen(outlet),
+          ),
         );
       }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    }
+    final loading = _menus.length + _errors.length < _subscriptions.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (final key in <String?>[null, ...categories])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(key == null ? 'All' : labels[key]!),
+                    selected: selected == key,
+                    onSelected: (_) => setState(() => _category = key),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (loading)
+          const LinearProgressIndicator(semanticsLabel: 'Loading menus'),
+        if (_errors.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.all(8),
             child: Text(
-              outlet.name,
-              style: Theme.of(context).textTheme.titleMedium,
+              'Some menus could not be loaded. You can still browse Outlets.',
             ),
           ),
-          if (widget.distance != null) Text(widget.distance!),
-          TextButton(
-            onPressed: widget.onOpen,
-            child: const Text('View Full Menu'),
-          ),
-          for (final item in items)
-            Card(
-              key: ValueKey(item.menuItemId),
-              margin: const EdgeInsets.only(bottom: 10),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: widget.onOpen,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      MediaThumbnail(
-                        path: item.imagePath,
-                        width: 64,
-                        height: 64,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-
-                            Text(
-                              item.formattedPrice,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            UfStatusPill(
-                              label: outlet.isOpen && item.isAvailable
-                                  ? 'Available'
-                                  : !outlet.isOpen
-                                  ? 'Outlet closed'
-                                  : 'Unavailable',
-                              tone: outlet.isOpen && item.isAvailable
-                                  ? UfTone.positive
-                                  : UfTone.negative,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right, color: UfColors.navy),
-                    ],
+        Expanded(
+          child: groups.isEmpty
+              ? Center(
+                  child: Text(
+                    loading ? 'Loading food?' : 'No matching food or outlets.',
                   ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  children: groups,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FoodGroup extends StatelessWidget {
+  const _FoodGroup({
+    required this.outlet,
+    required this.items,
+    required this.onOpen,
+    this.distance,
+  });
+  final OutletModel outlet;
+  final List<MenuItemModel> items;
+  final VoidCallback onOpen;
+  final String? distance;
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+          child: Text(
+            outlet.name,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (distance != null) Text(distance!),
+        TextButton(onPressed: onOpen, child: const Text('View Full Menu')),
+        for (final item in items)
+          Card(
+            key: ValueKey(item.menuItemId),
+            margin: const EdgeInsets.only(bottom: 10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    MediaThumbnail(path: item.imagePath, width: 72, height: 72),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.name,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+
+                          Text(
+                            item.formattedPrice,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 4),
+                          UfStatusPill(
+                            label: outlet.isOpen && item.isAvailable
+                                ? 'Available'
+                                : !outlet.isOpen
+                                ? 'Outlet closed'
+                                : 'Unavailable',
+                            tone: outlet.isOpen && item.isAvailable
+                                ? UfTone.positive
+                                : UfTone.negative,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: UfColors.navy),
+                  ],
                 ),
               ),
             ),
-        ],
-      );
-    },
+          ),
+      ],
+    );
+  }
+}
+
+List<MenuItemModel> discoverMenuItems(
+  List<MenuItemModel> menu, {
+  required String? category,
+  required String query,
+  required String outletText,
+}) {
+  final matches = menu.where(
+    (item) =>
+        (category == null || item.category.trim().toLowerCase() == category) &&
+        '${item.name} ${item.description} ${item.category} $outletText'
+            .toLowerCase()
+            .contains(query),
   );
+  final items = query.isEmpty ? matches.where((i) => i.isAvailable) : matches;
+  return (category == null && query.isEmpty ? items.take(3) : items).toList();
 }

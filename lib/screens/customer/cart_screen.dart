@@ -218,13 +218,17 @@ class _CartScreenState extends State<CartScreen> {
                       ),
                     Expanded(
                       child: ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                         children: quantities.entries.map((entry) {
                           final item = byId[entry.key];
                           return Card(
-                            margin: const EdgeInsets.only(bottom: 10),
+                            color: Colors.white,
+                            margin: const EdgeInsets.only(bottom: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                             child: Padding(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(16),
                               child: Row(
                                 children: [
                                   MediaThumbnail(
@@ -232,7 +236,7 @@ class _CartScreenState extends State<CartScreen> {
                                     width: 48,
                                     height: 48,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -296,7 +300,8 @@ class _CartScreenState extends State<CartScreen> {
                     ),
                     SafeArea(
                       top: false,
-                      child: Padding(
+                      child: Container(
+                        color: Colors.white,
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

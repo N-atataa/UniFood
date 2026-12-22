@@ -28,8 +28,7 @@ IconData categoryIcon(String category) {
 
 /// Status label with colour AND icon, so meaning never relies on colour alone.
 ///
-/// Colours come from the Task 2 Style Guide and match the dashboard tiles:
-/// Incoming = red, Preparing = off-white/navy, Ready = green.
+/// Uses the shared UniFood semantic status colour palette.
 class StatusChip extends StatelessWidget {
   final OrderStatus status;
 
@@ -43,23 +42,31 @@ class StatusChip extends StatelessWidget {
 
     switch (status) {
       case OrderStatus.newOrder:
-        background = UfColors.negativeBg;
-        foreground = UfColors.negativeText;
+        background = UfColors.infoBg;
+        foreground = UfColors.infoText;
         icon = Icons.fiber_new;
         break;
+
       case OrderStatus.preparing:
-        background = UfColors.surface;
-        foreground = UfColors.navy;
+        background = UfColors.progressBg;
+        foreground = UfColors.progressText;
         icon = Icons.soup_kitchen_outlined;
         break;
+
       case OrderStatus.ready:
         background = UfColors.positiveBg;
         foreground = UfColors.positiveText;
         icon = Icons.check_circle_outline;
         break;
+
+      case OrderStatus.cancelled:
+        background = UfColors.negativeBg;
+        foreground = UfColors.negativeText;
+        icon = Icons.cancel_outlined;
+        break;
       case OrderStatus.collected:
-        background = const Color(0xFFEDEDED);
-        foreground = const Color(0xFF444444);
+        background = UfColors.neutralBg;
+        foreground = UfColors.neutralText;
         icon = Icons.done_all;
         break;
     }
@@ -93,7 +100,11 @@ class PaymentChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (order.status == OrderStatus.cancelled) {
+      return const Text('No payment due.');
+    }
     final isQr = order.paymentMethod == PaymentMethod.qr;
+
     final String text;
     if (isQr) {
       text = order.paymentVerified
@@ -107,27 +118,48 @@ class PaymentChip extends StatelessWidget {
       text = order.paymentVerified ? 'Cash received' : 'Cash on pickup';
     }
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(isQr ? Icons.qr_code_2 : Icons.payments_outlined, size: 18),
-        const SizedBox(width: 6),
-        Flexible(child: Text(text)),
-        const SizedBox(width: 6),
-        Icon(
-          order.paymentVerified
-              ? Icons.verified
-              : order.isRejected
-              ? Icons.cancel_outlined
-              : Icons.hourglass_bottom,
-          size: 16,
-          color: order.paymentVerified
-              ? UfColors.positiveText
-              : order.isRejected
-              ? UfColors.negativeText
-              : UfColors.navy,
-        ),
-      ],
+    final (background, foreground) = switch (order.paymentStatus) {
+      'verified' => (UfColors.positiveBg, UfColors.positiveText),
+      'rejected' => (UfColors.negativeBg, UfColors.negativeText),
+      'awaiting_verification' => (UfColors.warningBg, UfColors.warningText),
+      'pending' when isQr => (UfColors.progressBg, UfColors.progressText),
+      _ => (UfColors.neutralBg, UfColors.neutralText),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isQr ? Icons.qr_code_2 : Icons.payments_outlined,
+            size: 16,
+            color: foreground,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: foreground),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(
+            order.paymentVerified
+                ? Icons.verified
+                : order.isRejected
+                ? Icons.cancel_outlined
+                : Icons.hourglass_bottom,
+            size: 16,
+            color: foreground,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -143,9 +175,12 @@ class OrderCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Card(
+      color: Colors.white,
       margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) =>

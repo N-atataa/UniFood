@@ -32,7 +32,20 @@ class VendorDashboardScreen extends StatelessWidget {
       builder: (context, _) {
         final outlet = store.outlet!;
         final active = store.orders.where((o) => o.status.isActive).toList();
-        final isOpen = outlet.isOpen;
+        final isHidden = !outlet.isVisible;
+        final isOpen = outlet.isOpen && !isHidden;
+
+        final statusBg = isHidden
+            ? UfColors.restrictedBg
+            : isOpen
+            ? UfColors.positiveBg
+            : UfColors.negativeBg;
+
+        final statusFg = isHidden
+            ? UfColors.restrictedText
+            : isOpen
+            ? UfColors.positiveText
+            : UfColors.negativeText;
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -42,19 +55,15 @@ class VendorDashboardScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: isOpen ? UfColors.positiveBg : UfColors.negativeBg,
-                borderRadius: BorderRadius.circular(16),
+                color: statusBg,
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Outlet Status',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: isOpen
-                          ? UfColors.positiveText
-                          : UfColors.negativeText,
-                    ),
+                    style: textTheme.labelSmall?.copyWith(color: statusFg),
                   ),
                   const SizedBox(height: 4),
                   Row(
@@ -90,29 +99,26 @@ class VendorDashboardScreen extends StatelessWidget {
                     child: SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        isOpen
-                            ? (outlet.isVisible
-                                  ? 'Open for orders'
-                                  : 'Open (hidden by admin)')
+                        isHidden
+                            ? 'Hidden by Administrator'
+                            : isOpen
+                            ? 'Open for orders'
                             : 'Closed',
-                        style: textTheme.titleMedium?.copyWith(
-                          color: isOpen
-                              ? UfColors.positiveText
-                              : UfColors.negativeText,
-                        ),
+                        style: textTheme.titleMedium?.copyWith(color: statusFg),
                       ),
                       subtitle: Text(
-                        isOpen
-                            ? (outlet.isVisible
-                                  ? 'Students can order from your outlet.'
-                                  : 'This outlet is hidden by an administrator.')
+                        isHidden
+                            ? 'Your outlet is currently unavailable to customers. '
+                                  'Contact the administrator for assistance.'
+                            : isOpen
+                            ? 'Students can order from your outlet.'
                             : 'Students cannot order. Switch on to open.',
                         style: textTheme.bodySmall?.copyWith(
                           color: UfColors.text,
                         ),
                       ),
                       value: isOpen,
-                      onChanged: store.busy
+                      onChanged: store.busy || isHidden
                           ? null
                           : (value) => runVendorAction(
                               context,
@@ -165,7 +171,16 @@ class VendorDashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Card(
+              color: Colors.white,
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 leading: const Icon(Icons.payments_outlined),
                 title: const Text('Verified sales'),
                 trailing: Text(
@@ -177,9 +192,11 @@ class VendorDashboardScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Action Required', style: textTheme.titleMedium),
+                Expanded(
+                  child: Text('Action Required', style: textTheme.titleMedium),
+                ),
+                const SizedBox(width: 8),
                 TextButton(
                   onPressed: () => onGoTo(2),
                   child: const Text('View all orders'),
@@ -231,6 +248,10 @@ class _StatCard extends StatelessWidget {
       child: ExcludeSemantics(
         child: Card(
           color: background,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,

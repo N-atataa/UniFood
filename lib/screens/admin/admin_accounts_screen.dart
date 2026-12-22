@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/unifood_theme.dart';
+
 import '../account_profile.dart';
 
 import '../../models/user_model.dart';
@@ -42,16 +44,24 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
     const softGreenBg = Color(0xFFE8F4EC);
     const softAmberBg = Color(0xFFFFF4D6);
     const softAmberFg = Color(0xFF8A5A00);
-    const softRoseBg = Color(0xFFFDECEC);
     const softRoseFg = Color(0xFF9B2C2C);
     const borderColor = Color(0xFFE5ECE7);
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        actions: [AccountButton(onGuide: widget.onHelp)],
+        actions: [
+          IconButton(
+            tooltip: 'Help: Quick Guide',
+            icon: const Icon(Icons.help_outline),
+            onPressed: widget.onHelp,
+          ),
+          AccountButton(onGuide: widget.onHelp),
+        ],
+        leadingWidth: 76,
+        titleSpacing: 8,
         leading: const Padding(
-          padding: EdgeInsets.all(8),
+          padding: EdgeInsets.only(left: 16),
           child: UniFoodLogo(),
         ),
         title: const Text('Account Management'),
@@ -209,23 +219,9 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                           ),
                           const Spacer(),
                           if (pendingCount > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: softAmberBg,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '$pendingCount pending',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: softAmberFg,
-                                ),
-                              ),
+                            UfStatusPill(
+                              label: '$pendingCount pending',
+                              tone: UfTone.progress,
                             ),
                         ],
                       ),
@@ -242,16 +238,6 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                                 final user = filtered[index];
                                 final isVendor = user.isVendor;
                                 final isSuspended = user.isSuspended;
-
-                                Color approvalBg = softGreenBg;
-                                Color approvalFg = brandGreen;
-                                if (user.isPending) {
-                                  approvalBg = softAmberBg;
-                                  approvalFg = softAmberFg;
-                                } else if (user.isRejected) {
-                                  approvalBg = softRoseBg;
-                                  approvalFg = softRoseFg;
-                                }
 
                                 return InkWell(
                                   borderRadius: BorderRadius.circular(14),
@@ -315,22 +301,46 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                                                 spacing: 6,
                                                 runSpacing: 4,
                                                 children: [
-                                                  _TinyPill(
-                                                    label: user.role
-                                                        .toUpperCase(),
-                                                    bg: const Color(0xFFF2F5F3),
-                                                    fg: const Color(0xFF3E4C46),
+                                                  UfStatusPill(
+                                                    label: user.isAdmin
+                                                        ? 'Administrator'
+                                                        : user.isVendor
+                                                        ? 'Vendor'
+                                                        : user.isCustomer
+                                                        ? 'Customer'
+                                                        : user.role,
+                                                    tone: user.isAdmin
+                                                        ? UfTone.admin
+                                                        : user.isVendor
+                                                        ? UfTone.positive
+                                                        : user.isCustomer
+                                                        ? UfTone.info
+                                                        : UfTone.neutral,
                                                   ),
-                                                  _TinyPill(
-                                                    label: user.approvalStatus,
-                                                    bg: approvalBg,
-                                                    fg: approvalFg,
+                                                  UfStatusPill(
+                                                    label: switch (user
+                                                        .approvalStatus) {
+                                                      'pending' =>
+                                                        'Pending Approval',
+                                                      'approved' => 'Approved',
+                                                      'rejected' => 'Rejected',
+                                                      _ => user.approvalStatus,
+                                                    },
+                                                    tone: switch (user
+                                                        .approvalStatus) {
+                                                      'pending' =>
+                                                        UfTone.progress,
+                                                      'approved' =>
+                                                        UfTone.positive,
+                                                      'rejected' =>
+                                                        UfTone.negative,
+                                                      _ => UfTone.neutral,
+                                                    },
                                                   ),
                                                   if (isSuspended)
-                                                    _TinyPill(
-                                                      label: 'suspended',
-                                                      bg: softRoseBg,
-                                                      fg: softRoseFg,
+                                                    const UfStatusPill(
+                                                      label: 'Suspended',
+                                                      tone: UfTone.negative,
                                                     ),
                                                 ],
                                               ),
@@ -355,29 +365,6 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TinyPill extends StatelessWidget {
-  const _TinyPill({required this.label, required this.bg, required this.fg});
-
-  final String label;
-  final Color bg;
-  final Color fg;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
       ),
     );
   }

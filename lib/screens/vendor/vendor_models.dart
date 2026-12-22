@@ -14,7 +14,7 @@ String timeAgo(DateTime? time) {
 
 String shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
 
-enum OrderStatus { newOrder, preparing, ready, collected }
+enum OrderStatus { newOrder, preparing, ready, collected, cancelled }
 
 enum PaymentMethod { qr, cash }
 
@@ -23,9 +23,11 @@ extension OrderStatusX on OrderStatus {
     OrderStatus.newOrder => 'Incoming',
     OrderStatus.preparing => 'Preparing',
     OrderStatus.ready => 'Ready for pickup',
+    OrderStatus.cancelled => 'Cancelled',
     OrderStatus.collected => 'Completed',
   };
-  bool get isActive => this != OrderStatus.collected;
+  bool get isActive =>
+      this != OrderStatus.collected && this != OrderStatus.cancelled;
 }
 
 class VendorMenuItem {
@@ -85,6 +87,7 @@ class VendorOrder {
         'received' => OrderStatus.newOrder,
         'preparing' => OrderStatus.preparing,
         'ready_for_pickup' => OrderStatus.ready,
+        'cancelled' => OrderStatus.cancelled,
         'collected' => OrderStatus.collected,
         _ => throw StateError('Unrecognised order status: ${order.status}'),
       };

@@ -106,7 +106,13 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               const CheckoutProgress(CheckoutStage.payment),
+              const SizedBox(height: 12),
               Card(
+                color: Colors.white,
+                margin: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -158,7 +164,16 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 child: Column(
                   children: [
                     Card(
+                      color: Colors.white,
+                      margin: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       child: RadioListTile<String>(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         value: 'cash',
                         enabled: !_busy && !locked,
                         title: const Text('Cash on Pickup'),
@@ -168,8 +183,18 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                         secondary: const Icon(Icons.payments_outlined),
                       ),
                     ),
+                    const SizedBox(height: 12),
                     Card(
+                      color: Colors.white,
+                      margin: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       child: RadioListTile<String>(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         value: 'qr',
                         enabled: !_busy && !locked && qrAvailable,
                         title: const Text('QR Payment'),
@@ -207,7 +232,13 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(locked ? 'Retry checkout' : 'Place Order'),
+                    : Text(
+                        locked
+                            ? 'Retry checkout'
+                            : (_method == 'qr'
+                                  ? 'Continue to Payment'
+                                  : 'Place Order'),
+                      ),
               ),
             ],
           ),

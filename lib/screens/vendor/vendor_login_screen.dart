@@ -84,7 +84,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Theme(
-      data: buildVendorTheme(),
+      data: buildVendorTheme(scaffoldBackground: UfColors.background),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         // Light status bar icons on the navy header.
         value: SystemUiOverlayStyle.light,

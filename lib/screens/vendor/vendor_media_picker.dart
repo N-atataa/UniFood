@@ -35,6 +35,7 @@ class VendorMediaPicker extends StatefulWidget {
 class _VendorMediaPickerState extends State<VendorMediaPicker> {
   late String _path = widget.path;
   Stream<Uint8List?>? _image;
+  static bool _pickerActive = false;
   bool _busy = false;
 
   @override
@@ -57,7 +58,8 @@ class _VendorMediaPickerState extends State<VendorMediaPicker> {
   }
 
   Future<void> _pick() async {
-    if (_busy || !widget.enabled) return;
+    if (_pickerActive || _busy || !widget.enabled) return;
+    _pickerActive = true;
     setState(() => _busy = true);
     try {
       final source = await showModalBottomSheet<ImageSource>(
@@ -93,19 +95,19 @@ class _VendorMediaPickerState extends State<VendorMediaPicker> {
       final bytes = await file.readAsBytes();
       if (!mounted) return;
       final png =
-            bytes.length >= 8 &&
-            bytes.take(8).join(',') == '137,80,78,71,13,10,26,10';
-        final jpeg =
-            bytes.length >= 3 &&
-            bytes[0] == 255 &&
-            bytes[1] == 216 &&
-            bytes[2] == 255;
-        if (!png && !jpeg) {
-          throw const FormatException('Choose a PNG or JPEG image.');
-        }
-        final decoded = await decodeImageFromList(bytes);
-        decoded.dispose();
-        if (!mounted) return;
+          bytes.length >= 8 &&
+          bytes.take(8).join(',') == '137,80,78,71,13,10,26,10';
+      final jpeg =
+          bytes.length >= 3 &&
+          bytes[0] == 255 &&
+          bytes[1] == 216 &&
+          bytes[2] == 255;
+      if (!png && !jpeg) {
+        throw const FormatException('Choose a PNG or JPEG image.');
+      }
+      final decoded = await decodeImageFromList(bytes);
+      decoded.dispose();
+      if (!mounted) return;
       if (widget.onSelected != null) {
         widget.onSelected!(bytes);
         return;
@@ -118,12 +120,21 @@ class _VendorMediaPickerState extends State<VendorMediaPicker> {
       });
       showTopNotification(context, '${widget.title} uploaded.');
     } on PlatformException catch (e) {
-      if (mounted) { showTopNotification(context, e.code.contains('denied') ? 'Photo access denied. Allow access in device settings or choose another source.' : e.message ?? 'Unable to select an image.', isError: true); }
+      if (mounted) {
+        showTopNotification(
+          context,
+          e.code.contains('denied')
+              ? 'Photo access denied. Allow access in device settings or choose another source.'
+              : e.message ?? 'Unable to select an image.',
+          isError: true,
+        );
+      }
     } catch (e) {
       if (mounted) {
         showTopNotification(context, 'Upload failed: $e', isError: true);
       }
     } finally {
+      _pickerActive = false;
       if (mounted) setState(() => _busy = false);
     }
   }

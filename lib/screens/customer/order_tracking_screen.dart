@@ -14,12 +14,13 @@ String orderStatusLabel(String status) => switch (status) {
   'preparing' => 'Preparing',
   'ready_for_pickup' => 'Ready for Pickup',
   'collected' => 'Collected',
+  'cancelled' => 'Cancelled',
   _ => status,
 };
 
 String paymentStatusLabel(String status) => switch (status) {
   'pending' => 'Payment Pending',
-  'awaiting_verification' => 'Awaiting payment verification',
+  'awaiting_verification' => 'Awaiting Payment Verification',
   'verified' => 'Payment Verified',
   'rejected' => 'Payment Rejected',
   _ => status,
@@ -38,15 +39,21 @@ class CustomerStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => UfStatusPill(
     label: cash && status == 'pending'
-        ? 'Cash on pickup'
+        ? 'Cash on Pickup'
         : payment
         ? paymentStatusLabel(status)
         : orderStatusLabel(status),
-    tone: switch (status) {
-      'verified' || 'ready_for_pickup' || 'collected' => UfTone.positive,
-      'rejected' => UfTone.negative,
-      _ => UfTone.neutral,
-    },
+    tone: cash && status == 'pending'
+        ? UfTone.neutral
+        : switch (status) {
+            'received' => UfTone.info,
+            'preparing' || 'pending' => UfTone.progress,
+            'awaiting_verification' => UfTone.warning,
+            'ready_for_pickup' || 'verified' => UfTone.positive,
+            'rejected' || 'cancelled' => UfTone.negative,
+            'collected' => UfTone.neutral,
+            _ => UfTone.neutral,
+          },
   );
 }
 
@@ -90,152 +97,168 @@ class _OrderOutletNameState extends State<OrderOutletName> {
 }
 
 class OrderTrackingScreen extends StatefulWidget {
-  const OrderTrackingScreen({super.key, this.embedded = false});
+  const OrderTrackingScreen({super.key, this.embedded = false, this.snapshot});
   final bool embedded;
+  final AsyncSnapshot<List<OrderModel>>? snapshot;
   @override
   State<OrderTrackingScreen> createState() => _OrderTrackingScreenState();
 }
 
-class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
-  final _orders = OrderService().watchMyCustomerOrders();
-  bool _past = false;
+class _OrderTrackingScreenState extends State<OrderTrackingScreen>
+    with SingleTickerProviderStateMixin {
+  late final _orders = OrderService().watchMyCustomerOrders();
+  late final TabController _tabs;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFF4F7FA),
-    appBar: widget.embedded ? null : AppBar(title: const Text('Your Orders')),
-    body: StreamBuilder<List<OrderModel>>(
-      stream: _orders,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(
-            child: Text('Unable to load orders: ${snapshot.error}'),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final orders = snapshot.data!
-            .where((order) => (order.status == 'collected') == _past)
-            .toList();
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Widget _list(List<OrderModel> orders, String emptyText) {
+    if (orders.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(emptyText, textAlign: TextAlign.center),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: orders.length,
+      itemBuilder: (context, index) {
+        final order = orders[index];
+
+        return Card(
+          key: ValueKey(order.orderId),
+          margin: const EdgeInsets.only(bottom: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => OrderDetailScreen(orderId: order.orderId),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final past in [false, true]) ...[
-                    ChoiceChip(
-                      label: Text(past ? 'Past Orders' : 'Active'),
-                      selected: _past == past,
-                      labelStyle: TextStyle(
-                        color: _past == past ? Colors.white : UfColors.navy,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OrderOutletName(
+                          key: ValueKey(order.outletId),
+                          outletId: order.outletId,
+                        ),
                       ),
-                      onSelected: (_) => setState(() => _past = past),
+                      Text(
+                        order.formattedTotal,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(orderDisplayReference(order.orderId)),
+                  if (order.submittedAt != null)
+                    Text(
+                      MaterialLocalizations.of(context)
+                          .formatShortDate(order.submittedAt!.toDate()),
                     ),
-                    const SizedBox(width: 8),
-                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    order.items
+                        .map((item) => '${item.quantity} × ${item.name}')
+                        .join(', '),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      CustomerStatusBadge(status: order.status, payment: false),
+                      if (!order.isCancelled)
+                        CustomerStatusBadge(
+                          status: order.payment.status,
+                          payment: true,
+                          cash: order.payment.isCash,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: Text('View Order Details'),
+                  ),
                 ],
               ),
             ),
-            Expanded(
-              child: orders.isEmpty
-                  ? Center(
-                      child: Text(
-                        _past ? 'No past orders.' : 'No active orders.',
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: orders.length,
-                      itemBuilder: (context, index) {
-                        final order = orders[index];
-                        return Card(
-                          key: ValueKey(order.orderId),
-                          margin: const EdgeInsets.only(bottom: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    OrderDetailScreen(orderId: order.orderId),
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OrderOutletName(
-                                          key: ValueKey(order.outletId),
-                                          outletId: order.outletId,
-                                        ),
-                                      ),
-                                      Text(
-                                        order.formattedTotal,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(orderDisplayReference(order.orderId)),
-                                  if (order.submittedAt != null)
-                                    Text(
-                                      MaterialLocalizations.of(context)
-                                          .formatShortDate(
-                                            order.submittedAt!.toDate(),
-                                          ),
-                                    ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    order.items
-                                        .map(
-                                          (item) =>
-                                              '${item.quantity} × ${item.name}',
-                                        )
-                                        .join(', '),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 4,
-                                    children: [
-                                      CustomerStatusBadge(
-                                        status: order.status,
-                                        payment: false,
-                                      ),
-                                      CustomerStatusBadge(
-                                        status: order.payment.status,
-                                        payment: true,
-                                        cash: order.payment.isCash,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Text('View Order Details'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
+          ),
         );
       },
-    ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: UfColors.pageBackground,
+    appBar: widget.embedded ? null : AppBar(title: const Text('Your Orders')),
+    body: widget.snapshot != null
+        ? _orderList(context, widget.snapshot!)
+        : StreamBuilder<List<OrderModel>>(stream: _orders, builder: _orderList),
   );
+
+  Widget _orderList(
+    BuildContext context,
+    AsyncSnapshot<List<OrderModel>> snapshot,
+  ) {
+    if (snapshot.hasError) {
+      return Center(child: Text('Unable to load orders: ${snapshot.error}'));
+    }
+
+    if (!snapshot.hasData) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final active = snapshot.data!.where((order) => !order.isTerminal).toList();
+
+    final past = snapshot.data!.where((order) => order.isTerminal).toList();
+
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabs,
+          labelColor: UfColors.navy,
+          unselectedLabelColor: const Color(0xFF444444),
+          indicatorColor: UfColors.navy,
+          labelStyle: Theme.of(context).textTheme.titleMedium,
+          tabs: [
+            Tab(text: 'Active (${active.length})'),
+            Tab(text: 'Past Orders (${past.length})'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              _list(active, 'No active orders.'),
+              _list(past, 'No past orders.'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

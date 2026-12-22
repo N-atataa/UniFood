@@ -3,6 +3,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'firebase_options.dart';
+import 'screens/welcome_screen.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'theme/unifood_theme.dart';
 import 'models/user_model.dart';
 import 'services/auth_service.dart';
@@ -17,11 +21,19 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  runApp(const MyApp());
+  var showWelcome = false;
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    showWelcome = preferences.getBool(welcomePreference) != true;
+  } catch (_) {
+    // Local preference storage must not block authentication.
+  }
+  runApp(MyApp(showWelcome: showWelcome));
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.showWelcome = false});
+  final bool showWelcome;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -32,6 +44,7 @@ class _MyAppState extends State<MyApp> {
 
   late final Stream<User?> _authStream;
 
+  late bool _welcome = widget.showWelcome;
   bool _registrationInProgress = false;
 
   @override
@@ -57,6 +70,12 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    if (_welcome) {
+      return _buildApp(
+        appKey: 'welcome',
+        home: WelcomeScreen(onContinue: () => setState(() => _welcome = false)),
+      );
+    }
     return StreamBuilder<User?>(
       stream: _authStream,
       builder: (context, snapshot) {
@@ -164,6 +183,7 @@ class _UserProfileGateState extends State<UserProfileGate> {
           return _buildApp(
             appKey: '${widget.uid}:customer',
             home: HomeDiscoveryScreen(tutorialUid: widget.uid),
+            scaffoldBackground: UfColors.pageBackground,
           );
         }
 
@@ -171,6 +191,7 @@ class _UserProfileGateState extends State<UserProfileGate> {
           return _buildApp(
             appKey: '${widget.uid}:vendor',
             home: VendorHomeScreen(tutorialUid: widget.uid),
+            scaffoldBackground: UfColors.pageBackground,
           );
         }
 
@@ -196,12 +217,13 @@ class _UserProfileGateState extends State<UserProfileGate> {
 MaterialApp _buildApp({
   required String appKey,
   required Widget home,
+  Color scaffoldBackground = UfColors.background,
 }) {
   return MaterialApp(
     key: ValueKey(appKey),
     title: 'UniFood',
     debugShowCheckedModeBanner: false,
-    theme: buildUniFoodTheme(),
+    theme: buildUniFoodTheme(scaffoldBackground: scaffoldBackground),
     home: home,
   );
 }

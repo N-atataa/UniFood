@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/unifood_theme.dart';
+
 import '../account_profile.dart';
 
 import '../../models/outlet_model.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/unifood_logo.dart';
+import '../../widgets/media_thumbnail.dart';
 
 class AdminOutletsScreen extends StatefulWidget {
   const AdminOutletsScreen({super.key, this.onHelp, this.profileTutorialKey});
@@ -63,17 +66,23 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
     const borderColor = Color(0xFFE5ECE7);
     const brandGreen = Color(0xFF1E5631);
     const softGreenBg = Color(0xFFE8F4EC);
-    const softAmberBg = Color(0xFFFFF4D6);
     const softAmberFg = Color(0xFF8A5A00);
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         actions: [
+          IconButton(
+            tooltip: 'Help: Quick Guide',
+            icon: const Icon(Icons.help_outline),
+            onPressed: widget.onHelp,
+          ),
           AccountButton(key: widget.profileTutorialKey, onGuide: widget.onHelp),
         ],
+        leadingWidth: 76,
+        titleSpacing: 8,
         leading: const Padding(
-          padding: EdgeInsets.all(8),
+          padding: EdgeInsets.only(left: 16),
           child: UniFoodLogo(),
         ),
         title: const Text('Outlet Management'),
@@ -117,7 +126,7 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                     child: _MiniStatPill(
                       label: 'Visible',
                       count: visibleCount,
-                      dotColor: brandGreen,
+                      dotColor: UfColors.positiveText,
                       borderColor: borderColor,
                     ),
                   ),
@@ -126,7 +135,7 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                     child: _MiniStatPill(
                       label: 'Hidden',
                       count: hiddenCount,
-                      dotColor: softAmberFg,
+                      dotColor: UfColors.neutralText,
                       borderColor: borderColor,
                     ),
                   ),
@@ -176,7 +185,7 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                     label: Text('Hidden ($hiddenCount)'),
                     selected: _filter == 'hidden',
                     backgroundColor: Colors.white,
-                    selectedColor: softAmberBg,
+                    selectedColor: UfColors.neutralBg,
                     side: BorderSide(
                       color: _filter == 'hidden'
                           ? softAmberFg.withValues(alpha: 0.35)
@@ -221,57 +230,31 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF5F8F6),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            Icons.storefront,
-                            color: isVisible ? brandGreen : softAmberFg,
-                          ),
+                        MediaThumbnail(
+                          path: outlet.imagePath,
+                          width: 64,
+                          height: 64,
+                          fallbackIcon: Icons.storefront_outlined,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      outlet.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15.5,
-                                        color: Color(0xFF1A2420),
-                                      ),
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isVisible
-                                          ? softGreenBg
-                                          : softAmberBg,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      isVisible ? 'Visible' : 'Hidden',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: isVisible
-                                            ? brandGreen
-                                            : softAmberFg,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                outlet.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15.5,
+                                  color: Color(0xFF1A2420),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              UfStatusPill(
+                                label: isVisible ? 'Visible' : 'Hidden',
+                                tone: isVisible
+                                    ? UfTone.positive
+                                    : UfTone.neutral,
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -301,20 +284,40 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : OutlinedButton(
+                            : OutlinedButton.icon(
                                 onPressed: () => _toggleVisibility(outlet),
+                                icon: Icon(
+                                  isVisible
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(isVisible ? 'Hide' : 'Restore'),
                                 style: OutlinedButton.styleFrom(
                                   backgroundColor: Colors.white,
                                   foregroundColor: isVisible
-                                      ? softAmberFg
-                                      : brandGreen,
+                                      ? UfColors.destructiveAction
+                                      : UfColors.positiveAction,
                                   side: BorderSide(
                                     color: isVisible
-                                        ? const Color(0xFFE6CFA0)
-                                        : const Color(0xFFC4DEC9),
+                                        ? UfColors.destructiveBorder
+                                        : const Color(0xFF15803D),
                                   ),
+                                  minimumSize: const Size(64, 32),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  visualDensity: VisualDensity.standard,
+                                  tapTargetSize: MaterialTapTargetSize.padded,
                                 ),
-                                child: Text(isVisible ? 'Hide' : 'Restore'),
                               ),
                       ],
                     ),

@@ -15,8 +15,9 @@ import 'vendor_models.dart';
 
 /// One store per signed-in vendor session; no sample data or shared singleton.
 class VendorStore extends ChangeNotifier {
-  VendorStore() : _uid = AuthService().currentUserId;
+  VendorStore({this.onOrderNotice}) : _uid = AuthService().currentUserId;
 
+  final ValueChanged<String>? onOrderNotice;
   final String? _uid;
   final _auth = AuthService();
   final _outlets = OutletService();
@@ -27,7 +28,10 @@ class VendorStore extends ChangeNotifier {
 
   StreamSubscription<OutletModel?>? _outletSub;
   StreamSubscription<List<MenuItemModel>>? _menuSub;
-  StreamSubscription<List<OrderModel>>? _orderSub;
+  StreamSubscription<
+    ({List<OrderModel> orders, bool fromCache, bool pendingWrites})
+  >?
+  _orderSub;
   OutletModel? _outlet;
   List<VendorMenuItem> _menu = [];
   List<VendorOrder> _orders = [];
@@ -100,16 +104,7 @@ class VendorStore extends ChangeNotifier {
           _menuLoaded = true;
           _notify();
         }, onError: (Object e) => _fail(generation, e));
-        _orderSub ??= _orderService.watchMyVendorOrders().listen((orders) {
-          if (!_active(generation)) return;
-          try {
-            _orders = orders.map(VendorOrder.fromBackend).toList();
-            _ordersLoaded = true;
-            _notify();
-          } catch (e) {
-            _fail(generation, e);
-          }
-        }, onError: (Object e) => _fail(generation, e));
+        _orderSub ??= _listenToOrders(generation);
       } else {
         unawaited(_menuSub?.cancel());
         unawaited(_orderSub?.cancel());
@@ -121,6 +116,47 @@ class VendorStore extends ChangeNotifier {
         _ordersLoaded = false;
       }
       _notify();
+    }, onError: (Object e) => _fail(generation, e));
+  }
+
+  StreamSubscription<
+    ({List<OrderModel> orders, bool fromCache, bool pendingWrites})
+  >
+  _listenToOrders(int generation) {
+    Map<String, String>? previous;
+    var cancellable = <String>{};
+    return _orderService.watchMyVendorOrderSnapshots().listen((snapshot) {
+      if (!_active(generation)) return;
+      try {
+        final orders = snapshot.orders;
+        _orders = orders.map(VendorOrder.fromBackend).toList();
+        _ordersLoaded = true;
+        if (snapshot.fromCache) {
+          // A reconnect may deliver historical changes. Start silently again.
+          previous = null;
+        } else if (!snapshot.pendingWrites) {
+          final baseline = previous;
+          final previouslyCancellable = cancellable;
+          cancellable = {
+            for (final order in orders)
+              if (order.canCancel) order.orderId,
+          };
+          previous = {
+            for (final order in orders) order.orderId: order.payment.status,
+          };
+          if (baseline != null) {
+            final notice = vendorOrderNotice(
+              baseline,
+              orders,
+              previouslyCancellable: previouslyCancellable,
+            );
+            if (notice != null) onOrderNotice?.call(notice);
+          }
+        }
+        _notify();
+      } catch (e) {
+        _fail(generation, e);
+      }
     }, onError: (Object e) => _fail(generation, e));
   }
 
@@ -245,6 +281,9 @@ class VendorStore extends ChangeNotifier {
         OrderStatus.newOrder => 'received',
         OrderStatus.preparing => 'preparing',
         OrderStatus.ready => 'ready_for_pickup',
+        OrderStatus.cancelled => throw StateError(
+          'Only customers can cancel orders.',
+        ),
         OrderStatus.collected => 'collected',
       },
     ),
@@ -273,4 +312,45 @@ class VendorStore extends ChangeNotifier {
     unawaited(_orderSub?.cancel());
     super.dispose();
   }
+}
+
+// Compare only order identity and payment state; timestamps are not events.
+String? vendorOrderNotice(
+  Map<String, String> previous,
+  List<OrderModel> orders, {
+  Set<String> previouslyCancellable = const {},
+}) {
+  var cash = 0;
+  var qr = 0;
+  var cancellations = 0;
+  for (final order in orders) {
+    if (order.isCancelled && previouslyCancellable.contains(order.orderId)) {
+      cancellations++;
+    }
+    if (!order.isReceived) continue;
+    final before = previous[order.orderId];
+    if (order.payment.isCash && order.payment.isPending && before == null) {
+      cash++;
+    }
+    if (order.payment.isQr &&
+        order.payment.isAwaitingVerification &&
+        before != 'awaiting_verification') {
+      qr++;
+    }
+  }
+  final messages = [
+    if (cancellations > 0)
+      cancellations == 1
+          ? "Customer cancelled an order. Check History."
+          : "$cancellations orders cancelled. Check History.",
+    if (cash > 0)
+      cash == 1
+          ? 'New cash-on-pickup order.'
+          : '$cash new cash-on-pickup orders.',
+    if (qr > 0)
+      qr == 1
+          ? 'QR payment submitted for verification.'
+          : '$qr QR payments submitted for verification.',
+  ];
+  return messages.isEmpty ? null : messages.join(' ');
 }
