@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../account_profile.dart';
 import '../../widgets/role_tutorial.dart';
 
 import 'vendor_dashboard_screen.dart';
-import '../../services/auth_service.dart';
 import 'vendor_theme.dart';
 import 'vendor_menu_item_form_screen.dart';
 import 'vendor_menu_screen.dart';
@@ -20,19 +21,53 @@ class VendorHomeScreen extends StatefulWidget {
   State<VendorHomeScreen> createState() => _VendorHomeScreenState();
 }
 
-class _VendorHomeScreenState extends State<VendorHomeScreen> with RoleTutorial<VendorHomeScreen> {
+class _VendorHomeScreenState extends State<VendorHomeScreen>
+    with RoleTutorial<VendorHomeScreen> {
   @override
   String? get tutorialUid => widget.tutorialUid;
   @override
   String get tutorialRole => 'vendor';
   @override
   List<TourStep> get tutorialSteps => [
-    (target: tourKey('dashboard'), title: 'Dashboard', text: 'Review incoming orders and deliberately open or close your outlet from the dashboard.'),
-    (target: tourKey('outlet'), title: 'Outlet profile', text: 'Open Outlet to view or edit your profile and hours. Saving profile details does not change operating status.'),
-    (target: tourKey('menu'), title: 'Menu management', text: 'Use Menu to add dishes, update prices and mark items unavailable.'),
-    (target: tourKey('orders'), title: 'Orders and payment verification', text: 'Use Orders to review incoming orders. Verify QR transfers against your payment records before preparing food; confirm cash at pickup.'),
+    (
+      target: tourKey('dashboard'),
+      title: 'Your dashboard',
+      text: 'View your outlet overview, monitor incoming orders and update your outlet’s open or closed status.',
+      tab: 0,
+    ),
+    (
+      target: tourKey('menu'),
+      title: 'Manage your menu',
+      text: 'Add food items with photos, descriptions and prices. Edit existing items or update their availability.',
+      tab: 1,
+    ),
+    (
+      target: tourKey('orders'),
+      title: 'Manage customer orders',
+      text: 'Review incoming orders and update their preparation and pickup status. Verify QR payments before preparing orders and confirm cash payments upon collection.',
+      tab: 2,
+    ),
+    (
+      target: tourKey('outlet'),
+      title: 'Manage your outlet',
+      text: 'View your outlet information or select Edit Outlet Profile to update its photo, address, map location, operating hours and payment QR code.',
+      tab: 3,
+    ),
+    (
+      target: tourKey('profile'),
+      title: 'Your account',
+      text: 'View your personal account information, revisit this Quick Guide or log out.',
+      tab: 3,
+    ),
   ];
-  bool _loggingOut = false;
+
+  @override
+  void selectTutorialTab(int tab) {
+    if (!mounted || _index == tab) return;
+
+    setState(() => _index = tab);
+  }
+
   final _store = VendorStore();
   int _index = 0;
 
@@ -48,45 +83,6 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> with RoleTutorial<V
   void dispose() {
     _store.dispose();
     super.dispose();
-  }
-
-  /// Asks before logging out (Error Prevention / User Control).
-  Future<void> _logout() async {
-    if (_loggingOut || _store.busy) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log out?'),
-        content: Text(
-          _store.outlet == null
-              ? 'Logging out discards any unsaved outlet setup details.'
-              : 'You will need to log in again to manage your outlet and orders.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Stay logged in'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _loggingOut = true);
-    try {
-      await AuthService().logout();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Logout failed: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _loggingOut = false);
-    }
   }
 
   @override
@@ -114,10 +110,11 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> with RoleTutorial<V
                   icon: const Icon(Icons.help_outline),
                   onPressed: ready && hasOutlet ? showTutorial : null,
                 ),
-                IconButton(
-                  tooltip: 'Log out',
-                  icon: const Icon(Icons.logout),
-                  onPressed: _loggingOut || _store.busy ? null : _logout,
+                AccountButton(
+                  key: tourKey('profile'),
+                  onGuide: ready && hasOutlet ? showTutorial : null,
+                  enabled: !_store.busy,
+                  setup: ready && !hasOutlet,
                 ),
               ],
             ),
@@ -186,13 +183,13 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> with RoleTutorial<V
                             icon: Icon(Icons.dashboard_outlined),
                             selectedIcon: Icon(Icons.dashboard),
                             label: 'Dashboard',
-            key: tourKey('dashboard'),
+                            key: tourKey('dashboard'),
                           ),
                           NavigationDestination(
                             icon: Icon(Icons.restaurant_menu_outlined),
                             selectedIcon: Icon(Icons.restaurant_menu),
                             label: 'Menu',
-            key: tourKey('menu'),
+                            key: tourKey('menu'),
                           ),
                           NavigationDestination(
                             icon: Badge(
@@ -202,13 +199,13 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> with RoleTutorial<V
                             ),
                             selectedIcon: const Icon(Icons.receipt_long),
                             label: 'Orders',
-            key: tourKey('orders'),
+                            key: tourKey('orders'),
                           ),
                           NavigationDestination(
                             icon: Icon(Icons.storefront_outlined),
                             selectedIcon: Icon(Icons.storefront),
                             label: 'Outlet',
-            key: tourKey('outlet'),
+                            key: tourKey('outlet'),
                           ),
                         ],
                       );

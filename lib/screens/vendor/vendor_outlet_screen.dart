@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
 
+import 'package:latlong2/latlong.dart';
+
+import 'outlet_location_picker.dart';
 import '../../utils/display_format.dart';
-import '../../services/user_service.dart';
 import '../../widgets/top_notification.dart';
 
 import '../../services/outlet_service.dart';
@@ -24,61 +26,42 @@ class VendorOutletScreen extends StatefulWidget {
 }
 
 class _VendorOutletScreenState extends State<VendorOutletScreen> {
-  late final _profile = UserService().watchCurrentUser();
-
   @override
   Widget build(BuildContext context) {
     if (widget.isSetup) return _OutletForm(store: widget.store, isSetup: true);
     final outlet = widget.store.outlet;
     if (outlet == null) return const Center(child: Text('Outlet unavailable.'));
+    final point = LatLng(outlet.latitude, outlet.longitude);
     final theme = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('Vendor profile', style: theme.headlineSmall),
-        StreamBuilder(
-          stream: _profile,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const LinearProgressIndicator();
-            }
-            final user = snapshot.data;
-            if (snapshot.hasError || user == null) {
-              return const Text('Vendor profile unavailable.');
-            }
-            return Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(user.name, style: theme.titleMedium),
-                    SelectableText(user.email),
-                    SelectableText(user.phoneNo),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 24),
         Text('Outlet profile', style: theme.headlineSmall),
+        VendorMediaPicker(title:'Outlet photo', path:outlet.imagePath, enabled:false, readOnly:true),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text('Outlet information', style:theme.titleMedium),
                 Text(outlet.name, style: theme.titleMedium),
-                Text(outlet.address),
                 if (outlet.description.isNotEmpty) Text(outlet.description),
+                const Divider(),
+                Text('Address and location', style:theme.titleMedium),
+                Text(outlet.address),
+                if (isOutletMapPoint(point))
+                  OutletLocationPreview(point: point),
                 const SizedBox(height: 8),
                 Text(
                   'Coordinates: ${outlet.location.latitude}, ${outlet.location.longitude}',
                 ),
+                const Divider(),
+                Text('Operating hours and days', style:theme.titleMedium),
                 Text(formatHours(outlet.openingTime, outlet.closingTime)),
                 Text(outlet.operatingDays.join(', ')),
                 const SizedBox(height: 12),
+                VendorMediaPicker(title:'Payment QR code',path:outlet.paymentQrPath,isQr:true,enabled:false,readOnly:true),
                 FilledButton.icon(
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Edit outlet profile'),
@@ -114,23 +97,17 @@ class _OutletForm extends StatefulWidget {
 
 class _OutletFormState extends State<_OutletForm> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _name,
-      _address,
-      _description,
-      _latitude,
-      _longitude,
-      _open,
-      _close;
+  late final TextEditingController _name, _address, _description, _open, _close;
   late final Set<String> _days;
   late String _openingValue, _closingValue;
+  LatLng? _location;
   bool _saving = false;
   bool _confirming = false;
   Object get _draft => (
     _name.text,
     _address.text,
     _description.text,
-    _latitude.text,
-    _longitude.text,
+    _location,
     _openingValue,
     _closingValue,
     OutletService.validOperatingDays.where(_days.contains).join(','),
@@ -144,12 +121,10 @@ class _OutletFormState extends State<_OutletForm> {
     _name = TextEditingController(text: outlet?.name ?? '');
     _address = TextEditingController(text: outlet?.address ?? '');
     _description = TextEditingController(text: outlet?.description ?? '');
-    _latitude = TextEditingController(
-      text: outlet?.location.latitude.toString() ?? '',
-    );
-    _longitude = TextEditingController(
-      text: outlet?.location.longitude.toString() ?? '',
-    );
+    if (outlet != null) {
+      final point = LatLng(outlet.latitude, outlet.longitude);
+      if (isOutletMapPoint(point)) _location = point;
+    }
     _openingValue = outlet?.openingTime ?? '08:00';
     _closingValue = outlet?.closingTime ?? '18:00';
     _open = TextEditingController(text: formatClock(_openingValue));
@@ -191,15 +166,7 @@ class _OutletFormState extends State<_OutletForm> {
 
   @override
   void dispose() {
-    for (final controller in [
-      _name,
-      _address,
-      _description,
-      _latitude,
-      _longitude,
-      _open,
-      _close,
-    ]) {
+    for (final controller in [_name, _address, _description, _open, _close]) {
       controller.dispose();
     }
     super.dispose();
@@ -236,17 +203,30 @@ class _OutletFormState extends State<_OutletForm> {
 
   String? _required(String? value, String message) =>
       (value ?? '').trim().isEmpty ? message : null;
-  String? _coordinate(String? value, double limit) {
-    final n = double.tryParse((value ?? '').trim());
-    return n == null || !n.isFinite || n.abs() > limit
-        ? 'Enter a valid coordinate.'
-        : null;
+  Future<void> _chooseLocation() async {
+    FocusScope.of(context).unfocus();
+    final point = await Navigator.push<LatLng>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OutletLocationPicker(initial: _location),
+      ),
+    );
+    if (mounted && point != null) setState(() => _location = point);
   }
 
   Future<void> _save() async {
     if (_saving || widget.store.busy) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+    final point = _location;
+    if (point == null) {
+      showTopNotification(
+        context,
+        'Set your outlet location before saving.',
+        isError: true,
+      );
+      return;
+    }
     if (_openingValue == _closingValue || _days.isEmpty) {
       showTopNotification(
         context,
@@ -261,8 +241,8 @@ class _OutletFormState extends State<_OutletForm> {
         name: _name.text.trim(),
         address: _address.text.trim(),
         description: _description.text.trim(),
-        latitude: double.parse(_latitude.text.trim()),
-        longitude: double.parse(_longitude.text.trim()),
+        latitude: point.latitude,
+        longitude: point.longitude,
         openingTime: _openingValue,
         closingTime: _closingValue,
         operatingDays: OutletService.validOperatingDays
@@ -309,6 +289,12 @@ class _OutletFormState extends State<_OutletForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (outlet != null && !widget.isSetup) VendorMediaPicker(
+                        title: 'Outlet photo',
+                        path: outlet.imagePath,
+                        enabled: enabled,
+                        upload: widget.store.uploadOutletPhoto,
+                      ),
                     Text(
                       widget.isSetup
                           ? 'Set up your outlet'
@@ -335,6 +321,17 @@ class _OutletFormState extends State<_OutletForm> {
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
+                      controller: _description,
+                      enabled: enabled,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Description (optional)',
+                        prefixIcon: Icon(Icons.info_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Address and location', style: theme.titleMedium),
+                    TextFormField(
                       controller: _address,
                       enabled: enabled,
                       decoration: const InputDecoration(
@@ -345,54 +342,20 @@ class _OutletFormState extends State<_OutletForm> {
                           _required(v, 'Please enter your location.'),
                     ),
                     const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _description,
-                      enabled: enabled,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Description (optional)',
-                        prefixIcon: Icon(Icons.info_outline),
+
+                    if (_location != null)
+                      Text(
+                        '${_location!.latitude.toStringAsFixed(5)}, ${_location!.longitude.toStringAsFixed(5)}',
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: enabled ? _chooseLocation : null,
+                      icon: const Icon(Icons.place_outlined),
+                      label: Text(
+                        _location == null ? 'Set Location' : 'Change Location',
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Text('Outlet coordinates', style: theme.titleMedium),
-                    const Text('Enter the actual location of your outlet.'),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _latitude,
-                            enabled: enabled,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                              signed: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Latitude',
-                            ),
-                            validator: (v) => _coordinate(v, 90),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _longitude,
-                            enabled: enabled,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                              signed: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Longitude',
-                            ),
-                            validator: (v) => _coordinate(v, 180),
-                          ),
-                        ),
-                      ],
-                    ),
                     const SizedBox(height: 24),
-                    Text('Operating hours', style: theme.titleMedium),
+                    Text('Operating hours and days', style: theme.titleMedium),
                     const SizedBox(height: 12),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,8 +412,14 @@ class _OutletFormState extends State<_OutletForm> {
                           .toList(),
                     ),
                     const SizedBox(height: 24),
+                    if (outlet != null && !widget.isSetup) VendorMediaPicker(
+                        title: 'Payment QR code',
+                        path: outlet.paymentQrPath,
+                        enabled: enabled,
+                        upload: widget.store.uploadQr,
+                        isQr: true,
+                      ),
                     SizedBox(
-                      height: 52,
                       child: FilledButton(
                         onPressed: enabled ? _save : null,
                         child: Text(
@@ -468,24 +437,7 @@ class _OutletFormState extends State<_OutletForm> {
                         onPressed: enabled ? _leave : null,
                         child: const Text('Cancel'),
                       ),
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Photo and QR uploads save immediately. Cancel does not undo an upload.',
-                      ),
-                      VendorMediaPicker(
-                        title: 'Outlet photo',
-                        path: outlet.imagePath,
-                        enabled: enabled,
-                        upload: widget.store.uploadOutletPhoto,
-                      ),
                       const SizedBox(height: 12),
-                      VendorMediaPicker(
-                        title: 'Payment QR',
-                        path: outlet.paymentQrPath,
-                        enabled: enabled,
-                        upload: widget.store.uploadQr,
-                        isQr: true,
-                      ),
                     ],
                   ],
                 ),

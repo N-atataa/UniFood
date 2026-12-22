@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../widgets/top_notification.dart';
+
 import '../../utils/display_format.dart';
 
 import 'vendor_models.dart';
@@ -75,11 +77,8 @@ class StatusChip extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             status.label,
-            style: TextStyle(
-              color: foreground,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: foreground),
           ),
         ],
       ),
@@ -115,12 +114,18 @@ class PaymentChip extends StatelessWidget {
         const SizedBox(width: 6),
         Flexible(child: Text(text)),
         const SizedBox(width: 6),
-        // Dark green / navy keep enough contrast on white
-        // (Colors.green and Colors.orange are too light).
         Icon(
-          order.paymentVerified ? Icons.verified : Icons.hourglass_bottom,
+          order.paymentVerified
+              ? Icons.verified
+              : order.isRejected
+              ? Icons.cancel_outlined
+              : Icons.hourglass_bottom,
           size: 16,
-          color: order.paymentVerified ? UfColors.positiveText : UfColors.navy,
+          color: order.paymentVerified
+              ? UfColors.positiveText
+              : order.isRejected
+              ? UfColors.negativeText
+              : UfColors.navy,
         ),
       ],
     );
@@ -186,13 +191,11 @@ Future<void> runVendorAction(
   try {
     await action();
     if (context.mounted && success != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(success)));
+      showTopNotification(context, success);
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      showTopNotification(context, 'Action failed: $e', isError: true);
     }
   }
 }

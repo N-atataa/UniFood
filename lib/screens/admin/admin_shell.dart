@@ -5,7 +5,6 @@ import '../../widgets/role_tutorial.dart';
 import 'admin_accounts_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'admin_outlets_screen.dart';
-import 'admin_profile_screen.dart';
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key, this.tutorialUid});
@@ -24,25 +23,43 @@ class _AdminShellState extends State<AdminShell> with RoleTutorial<AdminShell> {
   List<TourStep> get tutorialSteps => [
     (
       target: tourKey('dashboard'),
-      title: 'Dashboard',
-      text: 'Review campus account and outlet totals on the dashboard.',
+      title: 'Administrator dashboard',
+      text: 'View an overview of registered users, vendor accounts and campus outlets.',
+      tab: 0,
     ),
     (
       target: tourKey('accounts'),
       title: 'Vendor approval',
-      text: 'Open a pending vendor in Accounts to review the registration before approving or rejecting it.',
+      text: 'Review pending vendor registrations before approving or rejecting their applications.',
+      tab: 1,
     ),
     (
       target: tourKey('accounts'),
       title: 'Account management',
-      text: 'Use Accounts to search and filter users and inspect their account status.',
+      text: 'Search and filter registered users. Review account information and manage account status when necessary.',
+      tab: 1,
     ),
     (
       target: tourKey('outlets'),
-      title: 'Outlet visibility',
-      text: 'Use Outlets to review which outlets customers can see. Visibility is separate from the vendor’s open or closed status.',
+      title: 'Outlet management',
+      text: 'Review registered campus outlets and manage their visibility to customers. Outlet visibility is separate from its operating status.',
+      tab: 2,
+    ),
+    (
+      target: tourKey('profile'),
+      title: 'Your account',
+      text: 'View your administrator account information, revisit this Quick Guide or log out from your account profile.',
+      tab: 2,
     ),
   ];
+
+  @override
+  void selectTutorialTab(int tab) {
+    if (!mounted || _currentIndex == tab) return;
+
+    setState(() => _currentIndex = tab);
+  }
+
   int _currentIndex = 0;
 
   @override
@@ -53,9 +70,11 @@ class _AdminShellState extends State<AdminShell> with RoleTutorial<AdminShell> {
         onHelp: showTutorial,
         onGoToAccounts: () => setState(() => _currentIndex = 1),
       ),
-      const AdminAccountsScreen(),
-      const AdminOutletsScreen(),
-      AdminProfileScreen(),
+      AdminAccountsScreen(onHelp: showTutorial),
+      AdminOutletsScreen(
+        onHelp: showTutorial,
+        profileTutorialKey: tourKey('profile'),
+      ),
     ];
 
     return Scaffold(
@@ -81,11 +100,6 @@ class _AdminShellState extends State<AdminShell> with RoleTutorial<AdminShell> {
             selectedIcon: Icon(Icons.storefront),
             label: 'Outlets',
             key: tourKey('outlets'),
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
           ),
         ],
       ),

@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+
+import 'package:latlong2/latlong.dart';
+
+import '../../utils/device_location.dart';
+import '../account_profile.dart';
 import '../../widgets/role_tutorial.dart';
 
 import '../../models/menu_item_model.dart';
 import '../../models/outlet_model.dart';
-import '../../services/auth_service.dart';
 import '../../services/menu_service.dart';
 import '../../services/outlet_service.dart';
 import '../../theme/unifood_theme.dart';
@@ -24,46 +28,71 @@ class HomeDiscoveryScreen extends StatefulWidget {
   State<HomeDiscoveryScreen> createState() => _HomeDiscoveryScreenState();
 }
 
-class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTutorial<HomeDiscoveryScreen> {
+class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen>
+    with RoleTutorial<HomeDiscoveryScreen> {
   @override
   String? get tutorialUid => widget.tutorialUid;
   @override
   String get tutorialRole => 'customer';
   @override
   List<TourStep> get tutorialSteps => [
-    (target: tourKey(_tab == 2 ? 'discover' : 'search'), title: 'Discover and search', text: 'Search by food or outlet name on Discover. Open a result to see its outlet menu.'),
-    (target: tourKey('outlets'), title: 'List and map', text: 'Choose Outlets, then List or Map to browse visible campus outlets.'),
-    (target: tourKey('cart'), title: 'Menu and cart', text: 'Add available items from one open outlet. Open your cart here to review quantities.'),
-    (target: tourKey('cart'), title: 'Checkout and payment', text: 'From the cart, review the total and choose cash or an available outlet QR. Submit QR payment details only after paying.'),
-    (target: tourKey('orders'), title: 'Track your order', text: 'Open Orders to check vendor verification and follow preparation through collection.'),
+    (
+      target: tourKey('search'),
+      title: 'Discover and search',
+      text: 'Discover available food across campus. Search by food or outlet name and select an item to explore its outlet menu.',
+      tab: 0,
+    ),
+    (
+      target: tourKey('cart'),
+      title: 'Menu and cart',
+      text: 'Add available food items from an open outlet. Open your cart to review quantities or add more items from the same outlet.',
+      tab: 0,
+    ),
+    (
+      target: tourKey('cart'),
+      title: 'Checkout and payment',
+      text: 'Review your cart and proceed to checkout. Choose cash on pickup or QR payment when available.',
+      tab: 0,
+    ),
+    (
+      target: tourKey('outlets'),
+      title: 'Explore campus outlets',
+      text: 'Browse campus food outlets using List or Map view. Check their operating status, location and available menu items.',
+      tab: 1,
+    ),
+    (
+      target: tourKey('orders'),
+      title: 'Track your orders',
+      text: 'View active and past orders, check payment status and track your order until it is ready for pickup.',
+      tab: 2,
+    ),
+    (
+      target: tourKey('profile'),
+      title: 'Your profile',
+      text: 'View your account information, revisit this Quick Guide or log out from your account profile.',
+      tab: 2,
+    ),
   ];
+
+  @override
+  void selectTutorialTab(int tab) {
+    if (!mounted || _tab == tab) return;
+
+    setState(() => _tab = tab);
+  }
+
   final _cart = CustomerCart();
   final _outlets = OutletService().watchVisibleOutlets();
   int _tab = 0;
   String _filter = 'All';
   String _query = '';
-  bool _loggingOut = false;
+  LatLng? _location;
   bool _showMap = false;
 
   @override
   void dispose() {
     _cart.dispose();
     super.dispose();
-  }
-
-  Future<void> _logout() async {
-    if (_loggingOut) return;
-    setState(() => _loggingOut = true);
-    try {
-      await AuthService().logout();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Logout failed: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _loggingOut = false);
-    }
   }
 
   void _openOutlet(OutletModel outlet) {
@@ -88,13 +117,13 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
           ],
         ),
         actions: [
-          IconButton(tooltip: 'Help: Quick Guide', icon: const Icon(Icons.help_outline), onPressed: showTutorial),
-          CustomerCartButton(key: tourKey('cart'), cart: _cart),
           IconButton(
-            tooltip: 'Log out',
-            onPressed: _loggingOut ? null : _logout,
-            icon: const Icon(Icons.logout),
+            tooltip: 'Help: Quick Guide',
+            icon: const Icon(Icons.help_outline),
+            onPressed: showTutorial,
           ),
+          CustomerCartButton(key: tourKey('cart'), cart: _cart),
+          AccountButton(key: tourKey('profile'), onGuide: showTutorial),
         ],
       ),
       body: _tab == 2
@@ -119,7 +148,10 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
                           hintText: isFood
                               ? 'Search food or outlets'
                               : 'Search outlets',
-                          prefixIcon: Icon(Icons.search, key: tourKey('search')),
+                          prefixIcon: Icon(
+                            Icons.search,
+                            key: tourKey('search'),
+                          ),
                         ),
                       ),
                       if (!isFood) ...[
@@ -183,6 +215,22 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
                       final visible = snapshot.data!
                           .where((outlet) => outlet.isVisible)
                           .toList();
+                      final location = _location;
+                      if (location != null) {
+                        double distance(OutletModel outlet) =>
+                            hasMappableLocation(outlet)
+                            ? const Distance()(
+                                location,
+                                LatLng(outlet.latitude, outlet.longitude),
+                              )
+                            : double.infinity;
+                        visible.sort((a, b) {
+                          final byDistance = distance(a).compareTo(distance(b));
+                          return byDistance == 0
+                              ? a.name.compareTo(b.name)
+                              : byDistance;
+                        });
+                      }
                       final outlets = isFood
                           ? visible
                           : visible.where((outlet) {
@@ -206,6 +254,9 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
                         return OutletMapView(
                           outlets: outlets,
                           onOpenOutlet: _openOutlet,
+                          location: location,
+                          onLocated: (value) =>
+                              setState(() => _location = value),
                         );
                       }
 
@@ -214,16 +265,22 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
                         itemCount: outlets.length,
                         itemBuilder: (context, index) {
                           final outlet = outlets[index];
+                          final distance =
+                              location != null && hasMappableLocation(outlet)
+                              ? 'Straight-line: ${formatDistance(location, LatLng(outlet.latitude, outlet.longitude))}'
+                              : null;
                           return isFood
                               ? _FoodGroup(
                                   key: ValueKey('food-${outlet.outletId}'),
                                   outlet: outlet,
+                                  distance: distance,
                                   query: _query,
                                   onOpen: () => _openOutlet(outlet),
                                 )
                               : _OutletCard(
                                   key: ValueKey(outlet.outletId),
                                   outlet: outlet,
+                                  distance: distance,
                                   onOpen: () => _openOutlet(outlet),
                                 );
                         },
@@ -249,7 +306,6 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
             label: 'Discover',
             key: tourKey('discover'),
           ),
-          // No distance claim or simulated map until GPS is implemented.
           NavigationDestination(
             icon: Icon(Icons.place_outlined),
             selectedIcon: Icon(Icons.place),
@@ -269,7 +325,13 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTuto
 }
 
 class _OutletCard extends StatelessWidget {
-  const _OutletCard({super.key, required this.outlet, required this.onOpen});
+  const _OutletCard({
+    super.key,
+    required this.outlet,
+    required this.onOpen,
+    this.distance,
+  });
+  final String? distance;
   final OutletModel outlet;
   final VoidCallback onOpen;
 
@@ -286,8 +348,8 @@ class _OutletCard extends StatelessWidget {
           children: [
             MediaThumbnail(
               path: outlet.imagePath,
-              width: 78,
-              height: 78,
+              width: 72,
+              height: 72,
               fallbackIcon: Icons.storefront_outlined,
             ),
             const SizedBox(width: 12),
@@ -301,6 +363,7 @@ class _OutletCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(outlet.address),
+                  if (distance != null) Text(distance!),
                   Text(formatHours(outlet.openingTime, outlet.closingTime)),
                   const SizedBox(height: 6),
                   UfStatusPill(
@@ -324,9 +387,11 @@ class _FoodGroup extends StatefulWidget {
   const _FoodGroup({
     super.key,
     required this.outlet,
+    this.distance,
     required this.query,
     required this.onOpen,
   });
+  final String? distance;
   final OutletModel outlet;
   final String query;
   final VoidCallback onOpen;
@@ -345,7 +410,11 @@ class _FoodGroupState extends State<_FoodGroup> {
     stream: _menu,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return _OutletCard(outlet: widget.outlet, onOpen: widget.onOpen);
+        return _OutletCard(
+          outlet: widget.outlet,
+          onOpen: widget.onOpen,
+          distance: widget.distance,
+        );
       }
       if (!snapshot.hasData) {
         return const Padding(
@@ -354,7 +423,7 @@ class _FoodGroupState extends State<_FoodGroup> {
         );
       }
       final outlet = widget.outlet;
-      final items = snapshot.data!
+      final matches = snapshot.data!
           .where(
             (item) =>
                 '${item.name} ${item.description} ${item.category} ${outlet.name} ${outlet.address}'
@@ -362,14 +431,24 @@ class _FoodGroupState extends State<_FoodGroup> {
                     .contains(widget.query),
           )
           .toList();
+      final items = widget.query.isEmpty
+          ? matches.where((item) => item.isAvailable).take(3)
+          : matches;
       if (items.isEmpty) {
-        if (widget.query.isNotEmpty) {
+        if (widget.query.isNotEmpty &&
+            !'${outlet.name} ${outlet.address}'.toLowerCase().contains(
+              widget.query,
+            )) {
           return Padding(
             padding: const EdgeInsets.all(12),
             child: Text('No matching food at ${outlet.name}.'),
           );
         }
-        return _OutletCard(outlet: outlet, onOpen: widget.onOpen);
+        return _OutletCard(
+          outlet: outlet,
+          onOpen: widget.onOpen,
+          distance: widget.distance,
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,6 +459,11 @@ class _FoodGroupState extends State<_FoodGroup> {
               outlet.name,
               style: Theme.of(context).textTheme.titleMedium,
             ),
+          ),
+          if (widget.distance != null) Text(widget.distance!),
+          TextButton(
+            onPressed: widget.onOpen,
+            child: const Text('View Full Menu'),
           ),
           for (final item in items)
             Card(
@@ -406,7 +490,7 @@ class _FoodGroupState extends State<_FoodGroup> {
                               item.name,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
-                            Text(item.category),
+
                             Text(
                               item.formattedPrice,
                               style: const TextStyle(

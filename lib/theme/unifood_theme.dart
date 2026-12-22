@@ -53,6 +53,10 @@ ThemeData buildUniFoodTheme() {
 
   return base.copyWith(
     scaffoldBackgroundColor: UfColors.background,
+    dialogTheme: DialogThemeData(
+      shape: rounded,
+      backgroundColor: UfColors.background,
+    ),
 
     // Typography (Task 2, section 3.1)
     textTheme: base.textTheme.copyWith(
@@ -237,11 +241,8 @@ class UfStatusPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: foreground),
       ),
     );
   }

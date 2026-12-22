@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../account_profile.dart';
+
 import '../../models/outlet_model.dart';
 import '../../models/user_model.dart';
 import '../../services/admin_service.dart';
@@ -7,7 +9,12 @@ import '../../widgets/unifood_logo.dart';
 import 'admin_account_detail_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({super.key, required this.onGoToAccounts, this.onReady, this.onHelp});
+  const AdminDashboardScreen({
+    super.key,
+    required this.onGoToAccounts,
+    this.onReady,
+    this.onHelp,
+  });
   final VoidCallback? onReady, onHelp;
 
   final VoidCallback onGoToAccounts;
@@ -18,7 +25,8 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   static const String _bannerAsset = 'assets/images/admin/pavilion_banner.webp';
-  static const String _backgroundAsset = 'assets/images/admin/unimas_graphic.webp';
+  static const String _backgroundAsset =
+      'assets/images/admin/unimas_graphic.webp';
 
   final AdminService _adminService = AdminService();
   late final Stream<List<UserModel>> _usersStream;
@@ -40,8 +48,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           child: UniFoodLogo(),
         ),
         title: const Text('Admin Dashboard'),
-        actions: [if (widget.onHelp != null) IconButton(tooltip: 'Help: Quick Guide', onPressed: widget.onHelp, icon: const Icon(Icons.help_outline))],
-        backgroundColor: const Color(0xFFF4F8F5).withValues(alpha: 0.94),
+        actions: [
+          if (widget.onHelp != null)
+            IconButton(
+              tooltip: 'Help: Quick Guide',
+              onPressed: widget.onHelp,
+              icon: const Icon(Icons.help_outline),
+            ),
+          AccountButton(onGuide: widget.onHelp),
+        ],
         surfaceTintColor: Colors.transparent,
       ),
       body: Stack(
@@ -57,9 +72,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
-          Container(
-            color: const Color(0xFFF9FBF8).withValues(alpha: 0.50),
-          ),
+          Container(color: const Color(0xFFF9FBF8).withValues(alpha: 0.50)),
           StreamBuilder<List<UserModel>>(
             stream: _usersStream,
             builder: (context, userSnap) {
@@ -86,7 +99,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   final users = userSnap.data!;
                   final outlets = outletSnap.data!;
 
-                  final customersCount = users.where((u) => u.isCustomer).length;
+                  final customersCount = users
+                      .where((u) => u.isCustomer)
+                      .length;
                   final vendorsCount = users.where((u) => u.isVendor).length;
                   final outletsCount = outlets.length;
 
@@ -138,9 +153,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         children: [
                           Text(
                             'Pending Vendor Approvals (${pendingVendors.length})',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           TextButton(
                             onPressed: widget.onGoToAccounts,
@@ -159,7 +173,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         )
                       else
                         ...pendingVendors.map(
-                              (vendor) => Card(
+                          (vendor) => Card(
                             color: Colors.white.withValues(alpha: 0.94),
                             child: ListTile(
                               leading: const Icon(Icons.pending_actions),
@@ -172,8 +186,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) =>
-                                        AdminAccountDetailScreen(uid: vendor.uid),
+                                    builder: (_) => AdminAccountDetailScreen(
+                                      uid: vendor.uid,
+                                    ),
                                   ),
                                 );
                               },
@@ -219,9 +234,8 @@ class _WelcomeBanner extends StatelessWidget {
             assetPath,
             fit: BoxFit.cover,
             alignment: Alignment.center,
-            errorBuilder: (_, _, _) => Container(
-              color: const Color(0xFF1B4D3E),
-            ),
+            errorBuilder: (_, _, _) =>
+                Container(color: const Color(0xFF1B4D3E)),
           ),
           Container(
             decoration: BoxDecoration(
@@ -305,10 +319,8 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             value,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: accentColor,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(color: accentColor, fontWeight: FontWeight.w700),
           ),
           Text(
             label,

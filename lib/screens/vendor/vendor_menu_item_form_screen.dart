@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import '../../widgets/top_notification.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'vendor_models.dart';
@@ -35,6 +39,8 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
   late final TextEditingController _description;
   late String _category;
   late bool _available;
+  Uint8List? _photo;
+  String? _createdId;
   bool _saving = false;
 
   bool get _isEditing => widget.item != null;
@@ -90,32 +96,34 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await widget.store.saveMenuItem(
-        id: widget.item?.id,
-        name: _name.text.trim(),
-        priceSen: _parsePrice(_price.text)!,
-        category: _category,
-        description: _description.text.trim(),
-        available: _available,
-      );
+      final id =
+          _createdId ??
+          await widget.store.saveMenuItem(
+            id: widget.item?.id,
+            name: _name.text.trim(),
+            priceSen: _parsePrice(_price.text)!,
+            category: _category,
+            description: _description.text.trim(),
+            available: _available,
+          );
       if (!mounted) return;
-      setState(() => _saving = false);
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            _isEditing
-                ? 'Menu item updated.'
-                : 'Menu item added. Reopen it to upload a photo.',
-          ),
-        ),
+      if (!_isEditing) _createdId = id;
+      if (_photo != null) await widget.store.uploadMenuPhoto(id, _photo!);
+      if (!mounted) return;
+      showTopNotification(
+        context,
+        _isEditing ? 'Menu item updated.' : 'Menu item added.',
       );
+      Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        showTopNotification(
           context,
-        ).showSnackBar(SnackBar(content: Text('Unable to save menu item: $e')));
+          _createdId == null
+              ? 'Unable to save menu item: $e'
+              : 'Item created. Photo upload failed: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -133,6 +141,7 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
         builder: (context, _) {
           final enabled =
               !_saving && !widget.store.busy && widget.store.error == null;
+          final editable = enabled && _createdId == null;
           return PopScope(
             canPop: !_saving && !widget.store.busy,
             child: Scaffold(
@@ -160,29 +169,24 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
                                   bytes,
                                 ),
                               )
-                            else
-                              const Card(
-                                child: Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: Column(
-                                    children: [
-                                      Icon(
-                                        Icons.add_a_photo_outlined,
-                                        size: 36,
-                                        color: UfColors.navy,
-                                      ),
-                                      SizedBox(height: 8),
-                                      Text(
-                                        'Save the menu item before adding a photo.',
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                            else ...[
+                              VendorMediaPicker(
+                                title: 'Food photo',
+                                path: '',
+                                draft: _photo,
+                                enabled: enabled,
+                                onSelected: (value) =>
+                                    setState(() => _photo = value),
                               ),
+                              if (_createdId != null)
+                                const Text(
+                                  'Menu item already saved. Retry the photo upload, or remove the selection and finish without a photo.',
+                                ),
+                            ],
                             const SizedBox(height: 16),
                             TextFormField(
                               controller: _name,
-                              enabled: enabled,
+                              enabled: editable,
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
@@ -193,7 +197,7 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
                             const SizedBox(height: 16),
                             TextFormField(
                               controller: _price,
-                              enabled: enabled,
+                              enabled: editable,
                               keyboardType:
                                   const TextInputType.numberWithOptions(
                                     decimal: true,
@@ -225,7 +229,7 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
                                             : UfColors.text,
                                         fontWeight: FontWeight.w600,
                                       ),
-                                      onSelected: enabled
+                                      onSelected: editable
                                           ? (_) => setState(() => _category = c)
                                           : null,
                                     );
@@ -234,7 +238,7 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
                             const SizedBox(height: 16),
                             TextFormField(
                               controller: _description,
-                              enabled: enabled,
+                              enabled: editable,
                               maxLines: 3,
                               maxLength: 120,
                               decoration: const InputDecoration(
@@ -251,7 +255,7 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
                                     : 'Shown as sold out',
                               ),
                               value: _available,
-                              onChanged: enabled
+                              onChanged: editable
                                   ? (value) =>
                                         setState(() => _available = value)
                                   : null,
@@ -266,7 +270,11 @@ class _VendorMenuItemFormScreenState extends State<VendorMenuItemFormScreen> {
                                       ? 'Saving...'
                                       : _isEditing
                                       ? 'Save changes'
-                                      : 'Add to menu',
+                                      : _createdId == null
+                                      ? 'Add to menu'
+                                      : _photo == null
+                                      ? 'Finish'
+                                      : 'Retry photo upload',
                                   style: const TextStyle(fontSize: 16),
                                 ),
                               ),

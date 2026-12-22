@@ -1,11 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../account_profile.dart';
+
 import '../../models/outlet_model.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/unifood_logo.dart';
 
 class AdminOutletsScreen extends StatefulWidget {
-  const AdminOutletsScreen({super.key});
+  const AdminOutletsScreen({super.key, this.onHelp, this.profileTutorialKey});
+
+  final VoidCallback? onHelp;
+  final GlobalKey? profileTutorialKey;
 
   @override
   State<AdminOutletsScreen> createState() => _AdminOutletsScreenState();
@@ -64,6 +69,9 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        actions: [
+          AccountButton(key: widget.profileTutorialKey, onGuide: widget.onHelp),
+        ],
         leading: const Padding(
           padding: EdgeInsets.all(8),
           child: UniFoodLogo(),
@@ -193,7 +201,9 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: borderColor),
                   ),
-                  child: const Center(child: Text('No outlets match this filter.')),
+                  child: const Center(
+                    child: Text('No outlets match this filter.'),
+                  ),
                 )
               else
                 ...filtered.map((outlet) {
@@ -245,7 +255,9 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: isVisible ? softGreenBg : softAmberBg,
+                                      color: isVisible
+                                          ? softGreenBg
+                                          : softAmberBg,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -283,25 +295,27 @@ class _AdminOutletsScreenState extends State<AdminOutletsScreen> {
                         const SizedBox(width: 8),
                         isBusy
                             ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
                             : OutlinedButton(
-                          onPressed: () => _toggleVisibility(outlet),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: isVisible
-                                ? softAmberFg
-                                : brandGreen,
-                            side: BorderSide(
-                              color: isVisible
-                                  ? const Color(0xFFE6CFA0)
-                                  : const Color(0xFFC4DEC9),
-                            ),
-                          ),
-                          child: Text(isVisible ? 'Hide' : 'Restore'),
-                        ),
+                                onPressed: () => _toggleVisibility(outlet),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: isVisible
+                                      ? softAmberFg
+                                      : brandGreen,
+                                  side: BorderSide(
+                                    color: isVisible
+                                        ? const Color(0xFFE6CFA0)
+                                        : const Color(0xFFC4DEC9),
+                                  ),
+                                ),
+                                child: Text(isVisible ? 'Hide' : 'Restore'),
+                              ),
                       ],
                     ),
                   );
@@ -341,10 +355,7 @@ class _MiniStatPill extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(
-              color: dotColor,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 8),
           Text(

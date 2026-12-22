@@ -51,8 +51,6 @@ class VendorOrderDetailScreen extends StatelessWidget {
     BuildContext context, {
     required String title,
     required String message,
-    required String action,
-    String backLabel = 'Back',
     bool destructive = false,
   }) async {
     final result = await showDialog<bool>(
@@ -63,7 +61,7 @@ class VendorOrderDetailScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(backLabel),
+            child: const Text('Cancel'),
           ),
           FilledButton(
             // Destructive actions are red so they are not confused with
@@ -72,7 +70,7 @@ class VendorOrderDetailScreen extends StatelessWidget {
                 ? FilledButton.styleFrom(backgroundColor: UfColors.negativeText)
                 : null,
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(action),
+            child: const Text('Confirm'),
           ),
         ],
       ),
@@ -219,7 +217,6 @@ class VendorOrderDetailScreen extends StatelessWidget {
                                         title: 'Verify QR payment?',
                                         message:
                                             'Confirm that ${rm(order.total)} was received by QR.',
-                                        action: 'Verify payment',
                                       );
                                       if (ok && context.mounted) {
                                         await runVendorAction(
@@ -240,7 +237,6 @@ class VendorOrderDetailScreen extends StatelessWidget {
                                         context,
                                         title: 'Reject QR payment?',
                                         message: 'The customer will be asked to review their payment and resubmit.',
-                                        action: 'Reject',
                                         destructive: true,
                                       );
                                       if (ok && context.mounted) {
@@ -286,22 +282,27 @@ class VendorOrderDetailScreen extends StatelessWidget {
                                         blockCollect
                                     ? null
                                     : () async {
-                                        if (next == OrderStatus.collected) {
-                                          final ok = await _confirm(
-                                            context,
-                                            title: cashPickup
-                                                ? 'Receive cash and collect?'
-                                                : 'Mark as collected?',
-                                            message: cashPickup
-                                                ? 'Confirm you received ${rm(order.total)} in cash and the customer picked up the order.'
-                                                : 'Confirm the customer picked up this order.',
-                                            action: cashPickup
-                                                ? 'Confirm cash & collection'
-                                                : 'Mark collected',
-                                          );
-                                          if (!ok || !context.mounted) return;
-                                        }
-                                        if (!context.mounted) return;
+                                        final ok = await _confirm(
+                                          context,
+                                          title: switch (next) {
+                                            OrderStatus.preparing =>
+                                              'Start preparing this order?',
+                                            OrderStatus.ready => 'Mark this order as ready for pickup?',
+                                            _ =>
+                                              cashPickup
+                                                  ? 'Record cash and mark as collected?'
+                                                  : 'Mark this order as collected?',
+                                          },
+                                          message: switch (next) {
+                                            OrderStatus.preparing => 'The customer will see that preparation has started.',
+                                            OrderStatus.ready => 'Confirm the food is ready for the customer to collect.',
+                                            _ =>
+                                              cashPickup
+                                                  ? 'Confirm you received ${rm(order.total)} in cash and handed over the order.'
+                                                  : 'Confirm the customer has picked up this order.',
+                                          },
+                                        );
+                                        if (!ok || !context.mounted) return;
                                         await runVendorAction(
                                           context,
                                           () => cashPickup

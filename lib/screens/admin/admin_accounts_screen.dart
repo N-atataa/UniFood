@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../account_profile.dart';
+
 import '../../models/user_model.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/unifood_logo.dart';
 import 'admin_account_detail_screen.dart';
 
 class AdminAccountsScreen extends StatefulWidget {
-  const AdminAccountsScreen({super.key});
+  const AdminAccountsScreen({super.key, this.onHelp});
+  final VoidCallback? onHelp;
 
   @override
   State<AdminAccountsScreen> createState() => _AdminAccountsScreenState();
@@ -46,6 +49,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        actions: [AccountButton(onGuide: widget.onHelp)],
         leading: const Padding(
           padding: EdgeInsets.all(8),
           child: UniFoodLogo(),
@@ -95,17 +99,25 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
-                      label: Text(role == 'all' ? 'All roles' : role[0].toUpperCase() + role.substring(1)),
+                      label: Text(
+                        role == 'all'
+                            ? 'All roles'
+                            : role[0].toUpperCase() + role.substring(1),
+                      ),
                       selected: _roleFilter == role,
                       backgroundColor: Colors.white,
                       selectedColor: softGreenBg,
                       side: BorderSide(
-                        color: _roleFilter == role ? brandGreen.withValues(alpha: 0.35) : borderColor,
+                        color: _roleFilter == role
+                            ? brandGreen.withValues(alpha: 0.35)
+                            : borderColor,
                       ),
                       labelStyle: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: _roleFilter == role ? brandGreen : const Color(0xFF4A5550),
+                        color: _roleFilter == role
+                            ? brandGreen
+                            : const Color(0xFF4A5550),
                       ),
                       onSelected: (_) => setState(() => _roleFilter = role),
                     ),
@@ -123,17 +135,25 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: FilterChip(
-                      label: Text(status == 'all' ? 'All status' : status[0].toUpperCase() + status.substring(1)),
+                      label: Text(
+                        status == 'all'
+                            ? 'All status'
+                            : status[0].toUpperCase() + status.substring(1),
+                      ),
                       selected: _approvalFilter == status,
                       backgroundColor: Colors.white,
                       selectedColor: const Color(0xFFF1F4F2),
                       side: BorderSide(
-                        color: _approvalFilter == status ? const Color(0xFF33413B) : borderColor,
+                        color: _approvalFilter == status
+                            ? const Color(0xFF33413B)
+                            : borderColor,
                       ),
                       labelStyle: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w500,
-                        color: _approvalFilter == status ? const Color(0xFF1A2420) : const Color(0xFF5C6963),
+                        color: _approvalFilter == status
+                            ? const Color(0xFF1A2420)
+                            : const Color(0xFF5C6963),
                       ),
                       onSelected: (_) =>
                           setState(() => _approvalFilter = status),
@@ -160,17 +180,18 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                       _roleFilter == 'all' || user.role == _roleFilter;
                   final matchesApproval =
                       _approvalFilter == 'all' ||
-                          user.approvalStatus == _approvalFilter;
+                      user.approvalStatus == _approvalFilter;
                   final matchesSearch =
                       _search.isEmpty ||
-                          user.name.toLowerCase().contains(_search) ||
-                          user.email.toLowerCase().contains(_search) ||
-                          user.phoneNo.toLowerCase().contains(_search);
+                      user.name.toLowerCase().contains(_search) ||
+                      user.email.toLowerCase().contains(_search) ||
+                      user.phoneNo.toLowerCase().contains(_search);
                   return matchesRole && matchesApproval && matchesSearch;
                 }).toList();
 
-                final pendingCount =
-                    allUsers.where((u) => u.isVendor && u.isPending).length;
+                final pendingCount = allUsers
+                    .where((u) => u.isVendor && u.isPending)
+                    .length;
 
                 return Column(
                   children: [
@@ -213,118 +234,120 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
                       child: filtered.isEmpty
                           ? const Center(child: Text('No matching accounts.'))
                           : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) =>
-                        const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final user = filtered[index];
-                          final isVendor = user.isVendor;
-                          final isSuspended = user.isSuspended;
+                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                final user = filtered[index];
+                                final isVendor = user.isVendor;
+                                final isSuspended = user.isSuspended;
 
-                          Color approvalBg = softGreenBg;
-                          Color approvalFg = brandGreen;
-                          if (user.isPending) {
-                            approvalBg = softAmberBg;
-                            approvalFg = softAmberFg;
-                          } else if (user.isRejected) {
-                            approvalBg = softRoseBg;
-                            approvalFg = softRoseFg;
-                          }
+                                Color approvalBg = softGreenBg;
+                                Color approvalFg = brandGreen;
+                                if (user.isPending) {
+                                  approvalBg = softAmberBg;
+                                  approvalFg = softAmberFg;
+                                } else if (user.isRejected) {
+                                  approvalBg = softRoseBg;
+                                  approvalFg = softRoseFg;
+                                }
 
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => AdminAccountDetailScreen(
-                                    uid: user.uid,
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: isSuspended
-                                      ? softRoseFg.withValues(alpha: 0.35)
-                                      : borderColor,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 20,
-                                    backgroundColor: isVendor
-                                        ? softAmberBg
-                                        : softGreenBg,
-                                    foregroundColor: isVendor
-                                        ? softAmberFg
-                                        : brandGreen,
-                                    child: Text(
-                                      _initials(user.name),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            AdminAccountDetailScreen(
+                                              uid: user.uid,
+                                            ),
+                                      ),
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: isSuspended
+                                            ? softRoseFg.withValues(alpha: 0.35)
+                                            : borderColor,
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                    child: Row(
                                       children: [
-                                        Text(
-                                          user.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14.5,
+                                        CircleAvatar(
+                                          radius: 20,
+                                          backgroundColor: isVendor
+                                              ? softAmberBg
+                                              : softGreenBg,
+                                          foregroundColor: isVendor
+                                              ? softAmberFg
+                                              : brandGreen,
+                                          child: Text(
+                                            _initials(user.name),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
                                           ),
                                         ),
-                                        const SizedBox(height: 5),
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          children: [
-                                            _TinyPill(
-                                              label: user.role.toUpperCase(),
-                                              bg: const Color(0xFFF2F5F3),
-                                              fg: const Color(0xFF3E4C46),
-                                            ),
-                                            _TinyPill(
-                                              label: user.approvalStatus,
-                                              bg: approvalBg,
-                                              fg: approvalFg,
-                                            ),
-                                            if (isSuspended)
-                                              _TinyPill(
-                                                label: 'suspended',
-                                                bg: softRoseBg,
-                                                fg: softRoseFg,
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                user.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 14.5,
+                                                ),
                                               ),
-                                          ],
+                                              const SizedBox(height: 5),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 4,
+                                                children: [
+                                                  _TinyPill(
+                                                    label: user.role
+                                                        .toUpperCase(),
+                                                    bg: const Color(0xFFF2F5F3),
+                                                    fg: const Color(0xFF3E4C46),
+                                                  ),
+                                                  _TinyPill(
+                                                    label: user.approvalStatus,
+                                                    bg: approvalBg,
+                                                    fg: approvalFg,
+                                                  ),
+                                                  if (isSuspended)
+                                                    _TinyPill(
+                                                      label: 'suspended',
+                                                      bg: softRoseBg,
+                                                      fg: softRoseFg,
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Icon(
+                                          Icons.chevron_right,
+                                          color: Color(0xFF8B9892),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    color: Color(0xFF8B9892),
-                                  ),
-                                ],
-                              ),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
                     ),
                   ],
                 );
@@ -338,11 +361,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
 }
 
 class _TinyPill extends StatelessWidget {
-  const _TinyPill({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
+  const _TinyPill({required this.label, required this.bg, required this.fg});
 
   final String label;
   final Color bg;
@@ -358,11 +377,7 @@ class _TinyPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
       ),
     );
   }

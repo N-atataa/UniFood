@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/outlet_model.dart';
 import '../../services/order_service.dart';
 import 'customer_cart.dart';
+import 'checkout_progress.dart';
+import '../../widgets/top_notification.dart';
 
 class CheckoutPaymentScreen extends StatefulWidget {
   const CheckoutPaymentScreen({
@@ -70,6 +72,13 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
               ? 'Checkout could not be completed: $e. Return to your cart to review the current menu and total.'
               : 'Order not confirmed: $e. Retry this same checkout rather than creating a new order.';
         });
+        showTopNotification(
+          context,
+          canEdit
+              ? 'Review your cart before trying again.'
+              : 'Order not confirmed. Retry the same checkout.',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -96,6 +105,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const CheckoutProgress(CheckoutStage.payment),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

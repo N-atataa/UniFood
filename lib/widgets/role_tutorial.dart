@@ -3,13 +3,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'top_notification.dart';
 
-typedef TourStep = ({GlobalKey target, String title, String text});
+typedef TourStep = ({GlobalKey target, String title, String text, int tab});
 
 /// Only authenticated role entry points supply a uid; previews never prompt.
 mixin RoleTutorial<T extends StatefulWidget> on State<T> {
   String? get tutorialUid;
   String get tutorialRole;
   List<TourStep> get tutorialSteps;
+  void selectTutorialTab(int tab);
   final _targets = <String, GlobalKey>{};
   GlobalKey tourKey(String id) => _targets.putIfAbsent(id, () => GlobalKey());
   bool _checked = false;
@@ -46,17 +47,53 @@ mixin RoleTutorial<T extends StatefulWidget> on State<T> {
     _open(invite: false);
   }
 
+  Future<void> _navigateToStep(TourStep step) async {
+    if (!mounted) return;
+
+    selectTutorialTab(step.tab);
+
+    await WidgetsBinding.instance.endOfFrame;
+  }
+
   Future<void> _open({required bool invite}) async {
     _showing = true;
     final steps = tutorialSteps;
     var index = invite ? -1 : 0;
+    var navigating = false;
+
     FocusManager.instance.primaryFocus?.unfocus();
+
     try {
+      if (steps.isEmpty) return;
+
+      if (!invite) {
+        await _navigateToStep(steps.first);
+        if (!mounted || !_visible) return;
+      }
+
       final result = await showGeneralDialog<String>(
         context: context,
         barrierColor: Colors.transparent,
         pageBuilder: (ctx, _, _) => StatefulBuilder(
           builder: (ctx, update) {
+            Future<void> goToStep(int nextIndex) async {
+              if (navigating) return;
+
+              update(() => navigating = true);
+
+              try {
+                await _navigateToStep(steps[nextIndex]);
+
+                if (!mounted || !ctx.mounted) return;
+
+                update(() => index = nextIndex);
+              } finally {
+                if (ctx.mounted) {
+                  update(() => navigating = false);
+                }
+              }
+            }
+
             final step = index < 0 ? null : steps[index];
             return Stack(
               fit: StackFit.expand,
@@ -105,17 +142,21 @@ mixin RoleTutorial<T extends StatefulWidget> on State<T> {
                                     ),
                                     if (index > 0)
                                       OutlinedButton(
-                                        onPressed: () => update(() => index--),
+                                        onPressed: navigating
+                                            ? null
+                                            : () => goToStep(index - 1),
                                         child: const Text('Back'),
                                       ),
                                     FilledButton(
-                                      onPressed: () {
-                                        if (index == steps.length - 1) {
-                                          Navigator.pop(ctx, 'completed');
-                                        } else {
-                                          update(() => index++);
-                                        }
-                                      },
+                                      onPressed: navigating
+                                          ? null
+                                          : () {
+                                              if (index == steps.length - 1) {
+                                                Navigator.pop(ctx, 'completed');
+                                              } else {
+                                                goToStep(index + 1);
+                                              }
+                                            },
                                       child: Text(
                                         index < 0
                                             ? 'Start Tutorial'

@@ -7,6 +7,7 @@ import '../../models/outlet_model.dart';
 import '../../services/menu_service.dart';
 import '../../services/outlet_service.dart';
 import 'checkout_payment_screen.dart';
+import 'checkout_progress.dart';
 import 'customer_cart.dart';
 import 'order_detail_screen.dart';
 import 'outlet_menu_screen.dart';
@@ -76,10 +77,10 @@ class _CartScreenState extends State<CartScreen> {
         ),
       );
       if (orderId != null && mounted) {
-        await Navigator.push(
+        await Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (_) => OrderDetailScreen(orderId: orderId),
+            builder: (_) => OrderDetailScreen(orderId: orderId, fromCheckout: true),
           ),
         );
       }
@@ -114,7 +115,9 @@ class _CartScreenState extends State<CartScreen> {
     final cart = widget.cart;
     return Scaffold(
       appBar: AppBar(title: const Text('My Cart')),
-      body: AnimatedBuilder(
+      body: Column(children: [
+        const CheckoutProgress(CheckoutStage.cart),
+        Expanded(child: AnimatedBuilder(
         animation: cart,
         builder: (context, _) {
           if (cart.count == 0) {
@@ -372,7 +375,8 @@ class _CartScreenState extends State<CartScreen> {
             ),
           );
         },
-      ),
+      )),
+      ]),
     );
   }
 }

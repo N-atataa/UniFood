@@ -12,9 +12,11 @@ import '../../services/outlet_service.dart';
 import '../../services/payment_service.dart';
 import '../../widgets/top_notification.dart';
 import 'order_tracking_screen.dart';
+import 'checkout_progress.dart';
 
 class OrderDetailScreen extends StatefulWidget {
-  const OrderDetailScreen({super.key, required this.orderId});
+  const OrderDetailScreen({super.key, required this.orderId, this.fromCheckout = false});
+  final bool fromCheckout;
   final String orderId;
   @override
   State<OrderDetailScreen> createState() => _OrderDetailScreenState();
@@ -25,7 +27,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Order Details')),
+    appBar: AppBar(title: Text(widget.fromCheckout ? 'Order confirmation' : 'Order Details')),
     body: StreamBuilder<OrderModel?>(
       stream: _orderStream,
       builder: (context, snapshot) {
@@ -47,6 +49,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (widget.fromCheckout) ...[
+              const CheckoutProgress(CheckoutStage.confirmation),
+              Text('Order placed', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+            ],
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -56,6 +63,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     OrderOutletName(
                       key: ValueKey(order.outletId),
                       outletId: order.outletId,
+                      showPickup: true,
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -66,8 +74,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       'Order ID: ${order.orderId}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (widget.fromCheckout) ...[
+                      Text('Total: ${order.formattedTotal}'),
+
+                      if (order.payment.isQr && (order.payment.isPending || order.payment.isRejected))
+                        const Text('Your order exists. Review the QR payment instructions below; do not place another order.'),
+                    ],
+                    const SizedBox(height: 8),
+                    CustomerStatusBadge(status: order.payment.status, payment: true, cash: order.payment.isCash),
                     if (order.payment.isCash || order.payment.isVerified) ...[
                       const SizedBox(height: 10),
+                      const Text('Track your order'),
                       Text(
                         orderStatusLabel(order.status),
                         style: Theme.of(context).textTheme.titleLarge,
@@ -78,7 +95,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           leading: Icon(
-                            entry.key <= stage
+                            entry.key == stage ? Icons.radio_button_checked : entry.key < stage
                                 ? Icons.check_circle
                                 : Icons.radio_button_unchecked,
                             color: entry.key <= stage
@@ -86,6 +103,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 : null,
                           ),
                           title: Text(orderStatusLabel(entry.value)),
+                          subtitle: Text(entry.key == stage ? 'Current stage' : entry.key < stage ? 'Completed' : 'Upcoming'),
                         ),
                       ),
                     ] else if (order.payment.isAwaitingVerification) ...[

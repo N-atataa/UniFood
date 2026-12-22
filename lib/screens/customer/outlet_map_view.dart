@@ -7,13 +7,28 @@ import '../../models/outlet_model.dart';
 import '../../utils/display_format.dart';
 import '../../utils/device_location.dart';
 
+bool hasMappableLocation(OutletModel outlet) {
+  final lat = outlet.latitude;
+  final lng = outlet.longitude;
+
+  return lat.isFinite &&
+      lng.isFinite &&
+      lat.abs() <= 85.0511 &&
+      lng.abs() <= 180 &&
+      !(lat == 0 && lng == 0);
+}
+
 class OutletMapView extends StatefulWidget {
   const OutletMapView({
     super.key,
     required this.outlets,
+    this.location,
+    this.onLocated,
     required this.onOpenOutlet,
   });
 
+  final LatLng? location;
+  final ValueChanged<LatLng>? onLocated;
   final List<OutletModel> outlets;
   final ValueChanged<OutletModel> onOpenOutlet;
 
@@ -22,7 +37,7 @@ class OutletMapView extends StatefulWidget {
 }
 
 class _OutletMapViewState extends State<OutletMapView> {
-  LatLng? _myLocation;
+  late LatLng? _myLocation = widget.location;
   bool _locating = false;
   bool _focusOnMe = false;
   int _locationRevision = 0;
@@ -42,6 +57,7 @@ class _OutletMapViewState extends State<OutletMapView> {
         _focusOnMe = true;
         _locationRevision++;
       });
+      widget.onLocated?.call(location);
     } catch (e) {
       if (!mounted) return;
 
@@ -51,17 +67,6 @@ class _OutletMapViewState extends State<OutletMapView> {
         setState(() => _locating = false);
       }
     }
-  }
-
-  bool _hasValidLocation(OutletModel outlet) {
-    final lat = outlet.latitude;
-    final lng = outlet.longitude;
-
-    return lat.isFinite &&
-        lng.isFinite &&
-        lat.abs() <= 85.0511 &&
-        lng.abs() <= 180 &&
-        !(lat == 0 && lng == 0);
   }
 
   Future<void> _showOutlet(BuildContext context, OutletModel outlet) async {
@@ -127,7 +132,7 @@ class _OutletMapViewState extends State<OutletMapView> {
     final myLocation = _myLocation;
 
     final locatedOutlets = widget.outlets
-        .where((outlet) => outlet.isVisible && _hasValidLocation(outlet))
+        .where((outlet) => outlet.isVisible && hasMappableLocation(outlet))
         .toList();
 
     if (locatedOutlets.isEmpty) {

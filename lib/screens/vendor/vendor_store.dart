@@ -191,7 +191,7 @@ class VendorStore extends ChangeNotifier {
 
   Future<void> setOpen(bool value) => _run(() => _outlets.setOutletOpen(value));
 
-  Future<void> saveMenuItem({
+  Future<String> saveMenuItem({
     required String? id,
     required String name,
     required int priceSen,
@@ -200,7 +200,7 @@ class VendorStore extends ChangeNotifier {
     required bool available,
   }) => _run(() async {
     if (id == null) {
-      await _menuService.createMenuItem(
+      return _menuService.createMenuItem(
         name: name,
         description: description,
         priceSen: priceSen,
@@ -227,6 +227,7 @@ class VendorStore extends ChangeNotifier {
           isAvailable: available,
         );
       }
+      return id;
     }
   });
 
