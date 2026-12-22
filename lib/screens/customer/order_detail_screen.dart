@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../utils/display_format.dart';
@@ -9,6 +10,7 @@ import '../../services/media_service.dart';
 import '../../services/order_service.dart';
 import '../../services/outlet_service.dart';
 import '../../services/payment_service.dart';
+import '../../widgets/top_notification.dart';
 import 'order_tracking_screen.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -64,31 +66,45 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       'Order ID: ${order.orderId}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      orderStatusLabel(order.status),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    ...statuses.asMap().entries.map(
-                      (entry) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          entry.key <= stage
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          color: entry.key <= stage
-                              ? Theme.of(context).colorScheme.primary
-                              : null,
-                        ),
-                        title: Text(orderStatusLabel(entry.value)),
+                    if (order.payment.isCash || order.payment.isVerified) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        orderStatusLabel(order.status),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      ...statuses.asMap().entries.map(
+                        (entry) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            entry.key <= stage
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            color: entry.key <= stage
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
+                          ),
+                          title: Text(orderStatusLabel(entry.value)),
+                        ),
+                      ),
+                    ] else if (order.payment.isAwaitingVerification) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Awaiting vendor verification. Do not pay again.',
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
+            if (order.isReceived &&
+                order.payment.isQr &&
+                (order.payment.isPending || order.payment.isRejected))
+              _QrPaymentPanel(
+                key: ValueKey('${order.orderId}:${order.payment.status}'),
+                order: order,
+              ),
             const SizedBox(height: 12),
             Card(
               child: Padding(
@@ -139,23 +155,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       const Text(
                         'Pay at the outlet when collecting your order.',
                       ),
-                    if (order.payment.isAwaitingVerification)
-                      const Text(
-                        'Your payment submission is awaiting vendor verification.',
-                      ),
                     if (order.payment.isVerified)
                       const Text('The vendor has confirmed payment.'),
                   ],
                 ),
               ),
             ),
-            if (order.isReceived &&
-                order.payment.isQr &&
-                (order.payment.isPending || order.payment.isRejected))
-              _QrPaymentPanel(
-                key: ValueKey('${order.orderId}:${order.payment.status}'),
-                order: order,
-              ),
             const SizedBox(height: 16),
           ],
         );
@@ -178,6 +183,61 @@ class _QrPaymentPanelState extends State<_QrPaymentPanel> {
   bool _busy = false;
   bool _confirmed = false;
   bool _submitted = false;
+  bool _saving = false;
+
+  Future<void> _saveQr(Uint8List bytes) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await Gal.putImageBytes(
+        bytes,
+        name: 'UniFood-QR-${widget.order.orderId}',
+      );
+      if (mounted) {
+        showTopNotification(context, 'QR code saved to your gallery.');
+      }
+    } on GalException catch (error) {
+      if (mounted) {
+        showTopNotification(context, switch (error.type) {
+          GalExceptionType.permissionDenied => 'Gallery permission denied. Allow access in device settings to save the QR code.',
+          GalExceptionType.notEnoughSpace =>
+            'Not enough storage. Free up space and try again.',
+          GalExceptionType.notSupportedFormat =>
+            'This QR image format cannot be saved.',
+          GalExceptionType.unexpected =>
+            'Unable to save the QR code. Please try again.',
+        }, isError: true);
+      }
+    } catch (_) {
+      if (mounted) {
+        showTopNotification(
+          context,
+          'Unable to save the QR code on this device.',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _enlargeQr(Uint8List bytes) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Payment QR code'),
+        content: InteractiveViewer(
+          child: Image.memory(bytes, fit: BoxFit.contain),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<Uint8List?> _loadQr() async {
     final outlet = await OutletService().getOutletById(widget.order.outletId);
@@ -212,15 +272,15 @@ class _QrPaymentPanelState extends State<_QrPaymentPanel> {
       }
       if (mounted) {
         setState(() => _submitted = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Submitted for vendor verification.')),
-        );
+        showTopNotification(context, 'Submitted for vendor verification.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        showTopNotification(
           context,
-        ).showSnackBar(SnackBar(content: Text('Unable to submit payment: $e')));
+          'Unable to submit payment: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -250,44 +310,58 @@ class _QrPaymentPanelState extends State<_QrPaymentPanel> {
               const Text(
                 'The vendor rejected the previous submission. Check the original transfer with the vendor before attempting another payment.',
               )
-            else ...[
+            else
               const Text(
-                'Scan the outlet QR using your payment app. Submit only after paying.',
+                'Scan the outlet QR using your payment app. If you have already paid, submit the reference without paying again.',
               ),
-              const SizedBox(height: 12),
-              FutureBuilder<Uint8List?>(
-                future: _qr,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  final bytes = snapshot.data;
-                  if (snapshot.hasError || bytes == null) {
-                    return Column(
-                      children: [
-                        const Text(
-                          'The outlet QR could not be loaded. Contact the outlet before paying.',
-                        ),
-                        TextButton(
-                          onPressed: () => setState(() => _qr = _loadQr()),
-                          child: const Text('Retry loading QR'),
-                        ),
-                      ],
-                    );
-                  }
-                  return Center(
-                    child: Image.memory(
-                      bytes,
-                      width: 230,
-                      height: 230,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Text('Unable to display the outlet QR.'),
-                    ),
+            const SizedBox(height: 12),
+            FutureBuilder<Uint8List?>(
+              future: _qr,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final bytes = snapshot.data;
+                if (snapshot.hasError || bytes == null || bytes.isEmpty) {
+                  return Column(
+                    children: [
+                      const Text(
+                        'The outlet QR could not be loaded. Contact the outlet before paying.',
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() => _qr = _loadQr()),
+                        child: const Text('Retry loading QR'),
+                      ),
+                    ],
                   );
-                },
-              ),
-            ],
+                }
+                return Column(
+                  children: [
+                    InkWell(
+                      onTap: () => _enlargeQr(bytes),
+                      child: Image.memory(
+                        bytes,
+                        width: 230,
+                        height: 230,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Enlarge payment QR code',
+                        errorBuilder: (_, error, stack) =>
+                            const Text('Unable to display the outlet QR.'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _enlargeQr(bytes),
+                      child: const Text('Enlarge QR code'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : () => _saveQr(bytes),
+                      icon: const Icon(Icons.save_alt),
+                      label: Text(_saving ? 'Saving…' : 'Save QR Code'),
+                    ),
+                  ],
+                );
+              },
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: _reference,

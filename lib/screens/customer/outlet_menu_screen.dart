@@ -10,6 +10,7 @@ import '../../services/menu_service.dart';
 import '../../services/outlet_service.dart';
 import 'cart_screen.dart';
 import 'customer_cart.dart';
+import '../../widgets/top_notification.dart';
 
 class OutletMenuScreen extends StatefulWidget {
   const OutletMenuScreen({
@@ -207,15 +208,11 @@ class _OutletMenuScreenState extends State<OutletMenuScreen> {
                                               outlet,
                                               item,
                                             );
-                                            ScaffoldMessenger.of(
+                                            showTopNotification(
                                               context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  error ??
-                                                      '${item.name} added to cart.',
-                                                ),
-                                              ),
+                                              error ??
+                                                  '${item.name} added to cart.',
+                                              isError: error != null,
                                             );
                                           }
                                         : null,

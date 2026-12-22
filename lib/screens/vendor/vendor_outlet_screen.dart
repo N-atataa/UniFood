@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 
 import '../../utils/display_format.dart';
+import '../../services/user_service.dart';
+import '../../widgets/top_notification.dart';
 
 import '../../services/outlet_service.dart';
 import 'vendor_media_picker.dart';
@@ -21,6 +24,95 @@ class VendorOutletScreen extends StatefulWidget {
 }
 
 class _VendorOutletScreenState extends State<VendorOutletScreen> {
+  late final _profile = UserService().watchCurrentUser();
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.isSetup) return _OutletForm(store: widget.store, isSetup: true);
+    final outlet = widget.store.outlet;
+    if (outlet == null) return const Center(child: Text('Outlet unavailable.'));
+    final theme = Theme.of(context).textTheme;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text('Vendor profile', style: theme.headlineSmall),
+        StreamBuilder(
+          stream: _profile,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const LinearProgressIndicator();
+            }
+            final user = snapshot.data;
+            if (snapshot.hasError || user == null) {
+              return const Text('Vendor profile unavailable.');
+            }
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(user.name, style: theme.titleMedium),
+                    SelectableText(user.email),
+                    SelectableText(user.phoneNo),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 24),
+        Text('Outlet profile', style: theme.headlineSmall),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(outlet.name, style: theme.titleMedium),
+                Text(outlet.address),
+                if (outlet.description.isNotEmpty) Text(outlet.description),
+                const SizedBox(height: 8),
+                Text(
+                  'Coordinates: ${outlet.location.latitude}, ${outlet.location.longitude}',
+                ),
+                Text(formatHours(outlet.openingTime, outlet.closingTime)),
+                Text(outlet.operatingDays.join(', ')),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit outlet profile'),
+                  onPressed: widget.store.busy
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(
+                                title: const Text('Edit outlet profile'),
+                              ),
+                              body: _OutletForm(store: widget.store),
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OutletForm extends StatefulWidget {
+  const _OutletForm({required this.store, this.isSetup = false});
+  final VendorStore store;
+  final bool isSetup;
+  @override
+  State<_OutletForm> createState() => _OutletFormState();
+}
+
+class _OutletFormState extends State<_OutletForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name,
       _address,
@@ -32,6 +124,18 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
   late final Set<String> _days;
   late String _openingValue, _closingValue;
   bool _saving = false;
+  bool _confirming = false;
+  Object get _draft => (
+    _name.text,
+    _address.text,
+    _description.text,
+    _latitude.text,
+    _longitude.text,
+    _openingValue,
+    _closingValue,
+    OutletService.validOperatingDays.where(_days.contains).join(','),
+  );
+  late final Object _initialDraft;
 
   @override
   void initState() {
@@ -51,6 +155,38 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
     _open = TextEditingController(text: formatClock(_openingValue));
     _close = TextEditingController(text: formatClock(_closingValue));
     _days = {...?outlet?.operatingDays};
+    _initialDraft = _draft;
+  }
+
+  Future<void> _leave() async {
+    if (_saving || widget.store.busy || _confirming) return;
+    if (_initialDraft != _draft) {
+      _confirming = true;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Discard unsaved changes?'),
+          content: const Text('Your unsaved outlet details will be lost.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      _confirming = false;
+      if (!mounted || discard != true) return;
+    }
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else if (widget.isSetup) {
+      await SystemNavigator.pop();
+    }
   }
 
   @override
@@ -112,12 +248,10 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     if (_openingValue == _closingValue || _days.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Select operating days and different opening and closing times.',
-          ),
-        ),
+      showTopNotification(
+        context,
+        'Select operating days and different opening and closing times.',
+        isError: true,
       );
       return;
     }
@@ -136,14 +270,16 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
             .toList(),
       );
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Outlet details saved.')));
+        showTopNotification(context, 'Outlet details saved.');
+        if (!widget.isSetup) Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Unable to save outlet: $e')));
+        showTopNotification(
+          context,
+          'Unable to save outlet: $e',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -165,6 +301,11 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
                 key: _formKey,
+                onChanged: () => setState(() {}),
+                canPop: enabled && _initialDraft == _draft,
+                onPopInvokedWithResult: (didPop, result) {
+                  if (!didPop) _leave();
+                },
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -317,13 +458,20 @@ class _VendorOutletScreenState extends State<VendorOutletScreen> {
                               ? 'Saving...'
                               : widget.isSetup
                               ? 'Save and continue'
-                              : 'Save changes',
+                              : 'Save Changes',
                           style: const TextStyle(fontSize: 16),
                         ),
                       ),
                     ),
                     if (outlet != null && !widget.isSetup) ...[
+                      TextButton(
+                        onPressed: enabled ? _leave : null,
+                        child: const Text('Cancel'),
+                      ),
                       const SizedBox(height: 24),
+                      const Text(
+                        'Photo and QR uploads save immediately. Cancel does not undo an upload.',
+                      ),
                       VendorMediaPicker(
                         title: 'Outlet photo',
                         path: outlet.imagePath,

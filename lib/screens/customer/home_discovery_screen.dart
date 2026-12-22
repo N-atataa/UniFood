@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/role_tutorial.dart';
 
 import '../../models/menu_item_model.dart';
 import '../../models/outlet_model.dart';
@@ -13,21 +14,36 @@ import 'cart_screen.dart';
 import 'customer_cart.dart';
 import 'order_tracking_screen.dart';
 import 'outlet_menu_screen.dart';
+import 'outlet_map_view.dart';
 
 class HomeDiscoveryScreen extends StatefulWidget {
-  const HomeDiscoveryScreen({super.key});
+  const HomeDiscoveryScreen({super.key, this.tutorialUid});
+  final String? tutorialUid;
 
   @override
   State<HomeDiscoveryScreen> createState() => _HomeDiscoveryScreenState();
 }
 
-class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
+class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> with RoleTutorial<HomeDiscoveryScreen> {
+  @override
+  String? get tutorialUid => widget.tutorialUid;
+  @override
+  String get tutorialRole => 'customer';
+  @override
+  List<TourStep> get tutorialSteps => [
+    (target: tourKey(_tab == 2 ? 'discover' : 'search'), title: 'Discover and search', text: 'Search by food or outlet name on Discover. Open a result to see its outlet menu.'),
+    (target: tourKey('outlets'), title: 'List and map', text: 'Choose Outlets, then List or Map to browse visible campus outlets.'),
+    (target: tourKey('cart'), title: 'Menu and cart', text: 'Add available items from one open outlet. Open your cart here to review quantities.'),
+    (target: tourKey('cart'), title: 'Checkout and payment', text: 'From the cart, review the total and choose cash or an available outlet QR. Submit QR payment details only after paying.'),
+    (target: tourKey('orders'), title: 'Track your order', text: 'Open Orders to check vendor verification and follow preparation through collection.'),
+  ];
   final _cart = CustomerCart();
   final _outlets = OutletService().watchVisibleOutlets();
   int _tab = 0;
   String _filter = 'All';
   String _query = '';
   bool _loggingOut = false;
+  bool _showMap = false;
 
   @override
   void dispose() {
@@ -67,15 +83,13 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            if (_tab != 2) ...[
-              const UniFoodLogo(),
-              const SizedBox(width: 8),
-            ],
+            if (_tab != 2) ...[const UniFoodLogo(), const SizedBox(width: 8)],
             Expanded(child: Text(_tab == 2 ? 'Your Orders' : 'UniFood')),
           ],
         ),
         actions: [
-          CustomerCartButton(cart: _cart),
+          IconButton(tooltip: 'Help: Quick Guide', icon: const Icon(Icons.help_outline), onPressed: showTutorial),
+          CustomerCartButton(key: tourKey('cart'), cart: _cart),
           IconButton(
             tooltip: 'Log out',
             onPressed: _loggingOut ? null : _logout,
@@ -105,7 +119,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                           hintText: isFood
                               ? 'Search food or outlets'
                               : 'Search outlets',
-                          prefixIcon: const Icon(Icons.search),
+                          prefixIcon: Icon(Icons.search, key: tourKey('search')),
                         ),
                       ),
                       if (!isFood) ...[
@@ -125,6 +139,28 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                             );
                           }).toList(),
                         ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<bool>(
+                            segments: const [
+                              ButtonSegment<bool>(
+                                value: false,
+                                label: Text('List'),
+                                icon: Icon(Icons.view_list_outlined),
+                              ),
+                              ButtonSegment<bool>(
+                                value: true,
+                                label: Text('Map'),
+                                icon: Icon(Icons.map_outlined),
+                              ),
+                            ],
+                            selected: {_showMap},
+                            onSelectionChanged: (selection) {
+                              setState(() => _showMap = selection.first);
+                            },
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -143,6 +179,7 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                       if (!snapshot.hasData) {
                         return const Center(child: CircularProgressIndicator());
                       }
+                      tutorialReady();
                       final visible = snapshot.data!
                           .where((outlet) => outlet.isVisible)
                           .toList();
@@ -164,6 +201,14 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
                           child: Text('No matching outlets found.'),
                         );
                       }
+
+                      if (!isFood && _showMap) {
+                        return OutletMapView(
+                          outlets: outlets,
+                          onOpenOutlet: _openOutlet,
+                        );
+                      }
+
                       return ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                         itemCount: outlets.length,
@@ -197,22 +242,25 @@ class _HomeDiscoveryScreenState extends State<HomeDiscoveryScreen> {
             _query = '';
           });
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: 'Discover',
+            key: tourKey('discover'),
           ),
           // No distance claim or simulated map until GPS is implemented.
           NavigationDestination(
             icon: Icon(Icons.place_outlined),
             selectedIcon: Icon(Icons.place),
             label: 'Outlets',
+            key: tourKey('outlets'),
           ),
           NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Orders',
+            key: tourKey('orders'),
           ),
         ],
       ),

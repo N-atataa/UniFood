@@ -7,7 +7,8 @@ import '../../widgets/unifood_logo.dart';
 import 'admin_account_detail_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({super.key, required this.onGoToAccounts});
+  const AdminDashboardScreen({super.key, required this.onGoToAccounts, this.onReady, this.onHelp});
+  final VoidCallback? onReady, onHelp;
 
   final VoidCallback onGoToAccounts;
 
@@ -39,6 +40,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           child: UniFoodLogo(),
         ),
         title: const Text('Admin Dashboard'),
+        actions: [if (widget.onHelp != null) IconButton(tooltip: 'Help: Quick Guide', onPressed: widget.onHelp, icon: const Icon(Icons.help_outline))],
         backgroundColor: const Color(0xFFF4F8F5).withValues(alpha: 0.94),
         surfaceTintColor: Colors.transparent,
       ),
@@ -80,6 +82,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
 
+                  widget.onReady?.call();
                   final users = userSnap.data!;
                   final outlets = outletSnap.data!;
 

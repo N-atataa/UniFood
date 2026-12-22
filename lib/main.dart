@@ -156,21 +156,21 @@ class _UserProfileGateState extends State<UserProfileGate> {
         if (profile.canAccessAdminFeatures) {
           return _buildApp(
             appKey: '${widget.uid}:admin',
-            home: const AdminShell(),
+            home: AdminShell(tutorialUid: widget.uid),
           );
         }
 
         if (profile.canAccessCustomerFeatures) {
           return _buildApp(
             appKey: '${widget.uid}:customer',
-            home: const HomeDiscoveryScreen(),
+            home: HomeDiscoveryScreen(tutorialUid: widget.uid),
           );
         }
 
         if (profile.canAccessVendorFeatures) {
           return _buildApp(
             appKey: '${widget.uid}:vendor',
-            home: const VendorHomeScreen(),
+            home: VendorHomeScreen(tutorialUid: widget.uid),
           );
         }
 

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/role_tutorial.dart';
 
 import 'vendor_dashboard_screen.dart';
 import '../../services/auth_service.dart';
@@ -12,14 +13,25 @@ import '../../widgets/unifood_logo.dart';
 
 /// Main vendor screen: consistent bottom navigation for the four sections.
 class VendorHomeScreen extends StatefulWidget {
-  const VendorHomeScreen({super.key});
+  const VendorHomeScreen({super.key, this.tutorialUid});
+  final String? tutorialUid;
 
   @override
   State<VendorHomeScreen> createState() => _VendorHomeScreenState();
 }
 
-class _VendorHomeScreenState extends State<VendorHomeScreen> {
-  bool _tutorialSeen = false;
+class _VendorHomeScreenState extends State<VendorHomeScreen> with RoleTutorial<VendorHomeScreen> {
+  @override
+  String? get tutorialUid => widget.tutorialUid;
+  @override
+  String get tutorialRole => 'vendor';
+  @override
+  List<TourStep> get tutorialSteps => [
+    (target: tourKey('dashboard'), title: 'Dashboard', text: 'Review incoming orders and deliberately open or close your outlet from the dashboard.'),
+    (target: tourKey('outlet'), title: 'Outlet profile', text: 'Open Outlet to view or edit your profile and hours. Saving profile details does not change operating status.'),
+    (target: tourKey('menu'), title: 'Menu management', text: 'Use Menu to add dishes, update prices and mark items unavailable.'),
+    (target: tourKey('orders'), title: 'Orders and payment verification', text: 'Use Orders to review incoming orders. Verify QR transfers against your payment records before preparing food; confirm cash at pickup.'),
+  ];
   bool _loggingOut = false;
   final _store = VendorStore();
   int _index = 0;
@@ -30,59 +42,12 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
   void initState() {
     super.initState();
     _store.start();
-    if (!_tutorialSeen) {
-      _tutorialSeen = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showTutorial();
-      });
-    }
   }
 
   @override
   void dispose() {
     _store.dispose();
     super.dispose();
-  }
-
-  void _showTutorial() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Quick guide'),
-        content: const SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _GuideRow(
-                icon: Icons.dashboard_outlined,
-                text: 'Dashboard: open or close your outlet and see incoming orders.',
-              ),
-              _GuideRow(
-                icon: Icons.restaurant_menu,
-                text: 'Menu: add dishes, edit them, and mark them sold out.',
-              ),
-              _GuideRow(
-                icon: Icons.receipt_long_outlined,
-                text: 'Orders: verify QR before preparing, or record cash at pickup.',
-              ),
-              _GuideRow(
-                icon: Icons.storefront_outlined,
-                text: 'Outlet: change your details and operating hours.',
-              ),
-              SizedBox(height: 8),
-              Text('Tap the ? icon at any time to see this guide again.'),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Got it'),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Asks before logging out (Error Prevention / User Control).
@@ -92,8 +57,10 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Log out?'),
-        content: const Text(
-          'You will need to log in again to manage your outlet and orders.',
+        content: Text(
+          _store.outlet == null
+              ? 'Logging out discards any unsaved outlet setup details.'
+              : 'You will need to log in again to manage your outlet and orders.',
         ),
         actions: [
           TextButton(
@@ -131,6 +98,7 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
         builder: (context, _) {
           final hasOutlet = _store.outlet != null;
           final ready = !_store.loading && _store.error == null;
+          if (ready && hasOutlet) tutorialReady();
           return Scaffold(
             appBar: AppBar(
               leading: const Padding(
@@ -142,9 +110,9 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
               ),
               actions: [
                 IconButton(
-                  tooltip: 'Help',
+                  tooltip: 'Help: Quick Guide',
                   icon: const Icon(Icons.help_outline),
-                  onPressed: _showTutorial,
+                  onPressed: ready && hasOutlet ? showTutorial : null,
                 ),
                 IconButton(
                   tooltip: 'Log out',
@@ -214,15 +182,17 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
                         onDestinationSelected: (i) =>
                             setState(() => _index = i),
                         destinations: [
-                          const NavigationDestination(
+                          NavigationDestination(
                             icon: Icon(Icons.dashboard_outlined),
                             selectedIcon: Icon(Icons.dashboard),
                             label: 'Dashboard',
+            key: tourKey('dashboard'),
                           ),
-                          const NavigationDestination(
+                          NavigationDestination(
                             icon: Icon(Icons.restaurant_menu_outlined),
                             selectedIcon: Icon(Icons.restaurant_menu),
                             label: 'Menu',
+            key: tourKey('menu'),
                           ),
                           NavigationDestination(
                             icon: Badge(
@@ -232,11 +202,13 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
                             ),
                             selectedIcon: const Icon(Icons.receipt_long),
                             label: 'Orders',
+            key: tourKey('orders'),
                           ),
-                          const NavigationDestination(
+                          NavigationDestination(
                             icon: Icon(Icons.storefront_outlined),
                             selectedIcon: Icon(Icons.storefront),
                             label: 'Outlet',
+            key: tourKey('outlet'),
                           ),
                         ],
                       );
@@ -244,28 +216,6 @@ class _VendorHomeScreenState extends State<VendorHomeScreen> {
                   ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _GuideRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-
-  const _GuideRow({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 22),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text)),
-        ],
       ),
     );
   }

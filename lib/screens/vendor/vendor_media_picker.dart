@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../services/media_service.dart';
+import '../../widgets/top_notification.dart';
 
 class VendorMediaPicker extends StatefulWidget {
   const VendorMediaPicker({
@@ -65,12 +66,10 @@ class _VendorMediaPickerState extends State<VendorMediaPicker> {
         _path = path;
         _watch();
       });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('${widget.title} uploaded.')));
+      showTopNotification(context, '${widget.title} uploaded.');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Upload failed: $e')));
+        showTopNotification(context, 'Upload failed: $e', isError: true);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
