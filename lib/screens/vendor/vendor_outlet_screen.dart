@@ -436,6 +436,9 @@ class _OutletFormState extends State<_OutletForm> {
                           .map(
                             (day) => FilterChip(
                               label: Text(day.substring(0, 3)),
+                              labelStyle: _days.contains(day)
+                                  ? const TextStyle(color: Colors.white)
+                                  : null,
                               selected: _days.contains(day),
                               onSelected: !enabled
                                   ? null
